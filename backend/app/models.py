@@ -133,3 +133,13 @@ class SosAlert(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     elder_id: Mapped[int] = mapped_column(ForeignKey("elders.id", ondelete="CASCADE"))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class PairCode(Base):
+    """A short code that connects an elder's phone. Used once, expires after 15 minutes."""
+
+    __tablename__ = "pair_codes"
+
+    code: Mapped[str] = mapped_column(String(6), primary_key=True)
+    elder_id: Mapped[int] = mapped_column(ForeignKey("elders.id", ondelete="CASCADE"))
+    expires_at: Mapped[datetime] = mapped_column(DateTime)

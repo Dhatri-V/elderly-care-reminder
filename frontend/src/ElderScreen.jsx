@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api, fromUtc } from "./api.js";
-import { fraction, reminderText, VOICE_LANG, WORDS } from "./words.js";
+import { reminderText, VOICE_LANG, WORDS } from "./words.js";
 
 function findVoice(lang) {
   const voices = window.speechSynthesis.getVoices();
@@ -42,7 +42,7 @@ async function notify(name, dose, lang) {
 }
 
 // Notifications need permission, and browsers only ask after a tap. Ask on the first tap
-// anywhere, which is usually the caregiver setting up the phone.
+// anywhere, which is usually the family member setting up the phone.
 function askForNotificationsOnFirstTap() {
   if (!("Notification" in window) || Notification.permission !== "default") return;
   window.addEventListener("pointerdown", () => Notification.requestPermission(), { once: true });
@@ -51,10 +51,10 @@ function askForNotificationsOnFirstTap() {
 const timeText = (date, lang) =>
   date.toLocaleTimeString(VOICE_LANG[lang], { hour: "numeric", minute: "2-digit" });
 
-// The ONE screen the elder sees.
-export default function ElderScreen({ screenToken }) {
+// The ONE screen the elder sees: the tablet, what to do, one big button, and SOS.
+export default function ElderScreen({ screenToken, onDisconnected }) {
   const [screen, setScreen] = useState(null);
-  const [error, setError] = useState("");
+  const [lost, setLost] = useState(false);
   const [offline, setOffline] = useState(false);
   const [sosSent, setSosSent] = useState(false);
   const [done, setDone] = useState(false);
@@ -63,10 +63,9 @@ export default function ElderScreen({ screenToken }) {
   async function load() {
     try {
       setScreen(await api("/screen", { screenToken }));
-      setError("");
       setOffline(false);
     } catch (e) {
-      if (e.status) setError(e.message);
+      if (e.status === 401) setLost(true);
       else setOffline(true); // no network: keep showing what we have
     }
   }
@@ -82,9 +81,9 @@ export default function ElderScreen({ screenToken }) {
   const lang = screen?.language ?? "en";
   const words = WORDS[lang];
   const dueAt = dose && fromUtc(dose.scheduled_at);
+  // Show the medicine from 30 minutes before it's due; until then, just "no medicine now".
+  const showDose = dose && dueAt - 30 * 60_000 <= Date.now();
   const due = dose && dueAt <= new Date();
-  // Buttons appear 30 minutes early, so a dose many hours away can't be tapped by mistake.
-  const canTake = dose && dueAt - 30 * 60_000 <= Date.now();
 
   useEffect(() => {
     if (screen) document.documentElement.lang = lang;
@@ -123,80 +122,70 @@ export default function ElderScreen({ screenToken }) {
     }
   }
 
-  if (error) {
+  if (lost) {
     return (
       <main className="elder">
-        <div className="elder-card center">
-          <p className="elder-big">⚠️</p>
-          <p className="elder-msg">{error}</p>
-        </div>
+        <section className="elder-card center">
+          <p className="elder-msg">{WORDS[lang].notConnected}</p>
+          <button className="elder-took" onClick={onDisconnected}>
+            {WORDS[lang].connectAgain}
+          </button>
+        </section>
       </main>
     );
   }
   if (!screen) return <main className="elder" aria-busy="true" />;
 
-  return (
-    <main className="elder">
-      <h1 className="elder-name">{screen.elder_name}</h1>
-      {offline && <p className="elder-offline">{words.offline}</p>}
-
-      {done ? (
-        <section className="elder-card center done" aria-live="assertive">
-          <span className="elder-check" aria-hidden="true">✔</span>
-          <p className="elder-msg">{words.done}</p>
-        </section>
-      ) : dose ? (
-        <section className={`elder-card ${canTake ? "due" : ""}`}>
-          {!canTake && <p className="elder-next">{words.next}</p>}
+  let card;
+  if (done) {
+    card = (
+      <section className="elder-card center done" aria-live="assertive">
+        <span className="elder-check" aria-hidden="true">✔</span>
+        <p className="elder-msg">{words.done}</p>
+      </section>
+    );
+  } else if (showDose) {
+    card = (
+      <section className="elder-card due">
+        {/* Tapping the medicine says the reminder again. */}
+        <button className="elder-repeat" onClick={() => speak(screen.elder_name, dose, lang)} aria-label={words.again}>
           {dose.photo_url ? (
             <img className="elder-photo" src={dose.photo_url} alt="" />
           ) : (
             <span className="elder-photo placeholder" aria-hidden="true">💊</span>
           )}
-          <p className="elder-medicine">
-            {dose.medicine_name} <span>{dose.strength}</span>
+          <span className="elder-medicine">{dose.medicine_name}</span>
+        </button>
+        <p className="elder-take">{words.take(dose.quantity)}</p>
+        {words.food[dose.food_timing] && <p className="elder-food">{words.food[dose.food_timing]}</p>}
+        <div className="elder-actions">
+          <button className="elder-took" onClick={() => act("take")}>
+            ✔ {words.took}
+          </button>
+          <button className="elder-later" onClick={() => act("snooze")}>
+            {words.later}
+          </button>
+        </div>
+      </section>
+    );
+  } else {
+    card = (
+      <section className="elder-card center">
+        <span className="elder-check" aria-hidden="true">✔</span>
+        <p className="elder-msg">{words.nothing}</p>
+        {dose && (
+          <p className="elder-next">
+            {words.next} {timeText(dueAt, lang)}
           </p>
-          <p className="elder-qty" aria-label={`${dose.quantity}`}>
-            × {fraction(dose.quantity)}
-          </p>
-          {words.food[dose.food_timing] && <p className="elder-food">{words.food[dose.food_timing]}</p>}
-          <p className="elder-when">
-            🕒 {timeText(fromUtc(dose.scheduled_at), lang)}
-            <button className="elder-speak" aria-label={words.again} onClick={() => speak(screen.elder_name, dose, lang)}>
-              🔊
-            </button>
-          </p>
-          {canTake && (
-            <div className="elder-actions">
-              <button className="elder-took" onClick={() => act("take")}>
-                ✔ {words.took}
-              </button>
-              <button className="elder-later" onClick={() => act("snooze")}>
-                ⏰ {words.later}
-              </button>
-            </div>
-          )}
-        </section>
-      ) : (
-        <section className="elder-card center">
-          <span className="elder-check" aria-hidden="true">✔</span>
-          <p className="elder-msg">{words.nothing}</p>
-        </section>
-      )}
+        )}
+      </section>
+    );
+  }
 
-      {screen.next_appointment && !done && (
-        <p className="elder-visit">
-          🩺 {words.appointment}: {screen.next_appointment.title},{" "}
-          {new Date(screen.next_appointment.starts_at).toLocaleString(VOICE_LANG[lang], {
-            weekday: "short",
-            day: "numeric",
-            month: "short",
-            hour: "numeric",
-            minute: "2-digit",
-          })}
-        </p>
-      )}
-
+  return (
+    <main className="elder">
+      {offline && <p className="elder-offline">{words.offline}</p>}
+      {card}
       <button className={`elder-sos ${sosSent ? "sent" : ""}`} onClick={sos}>
         {sosSent ? `✔ ${words.sosSent}` : words.sos}
       </button>

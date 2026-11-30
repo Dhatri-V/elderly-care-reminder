@@ -93,16 +93,16 @@ npm test
 npm run build   # production build in dist/
 ```
 
-The app works on phones and desktops (sidebar on desktop, bottom tabs on phones), in light and dark mode, and in English, Hindi or Kannada (Settings → App language). It can be installed to the home screen and opens without network.
+Open the app and it asks **"Who is using this phone?"**
 
-**Caregivers** sign up, add the people they care for, and switch between them at the top:
+**Family ("I look after someone")** signs up, adds the person they look after, and then has three tabs:
 
-- **Today**: today's doses (taken / due / missed, with "Mark taken"), adherence over 7 days, medicines that need a refill, upcoming visits, and SOS alerts from the last day.
-- **Medicines**: each medicine with a tablet photo, food timing, stock and schedules. Doses are typed as morning-afternoon-night (`1-0-1`, `½-0-1`) with a live preview. "Daily plan" shows what to take in the morning, afternoon and night.
-- **Visits**: upcoming and past doctor visits.
-- **Assistant**: scan a prescription (check every line before saving), ask questions about the elder's documents (answers cite their sources, no dose advice), and a weekly report.
-- **Settings**: people, the elder screen link, Telegram alerts, app language, log out.
+- **Today**: one plain sentence ("Ajji has taken 1 of 3 medicines so far"), today's medicines with Taken / Missed / Not yet, tablets running low, the next doctor visit, and SOS alerts.
+- **Medicines**: add a medicine in five short steps: name, photo of the tablet, when (tap Morning / Afternoon / Night and how many: ½, 1, 1½, 2), before or after food, and how many tablets are at home. Reminders start the same day; nothing to "generate".
+- **More**: connect the elder's phone, doctor visits, read a prescription from a photo, ask about health papers, weekly report, people, Telegram alerts, language.
 
-**Elders** use the screen link from Settings (`/#/screen/<token>`), opened once on their phone and added to the home screen. It shows one big card with the tablet photo, name, dose and food timing, a huge **I TOOK IT** button, **Remind me later**, and an **SOS** button that is always on screen. Reminders are spoken in Kannada, Hindi or English and shown as a phone notification (the first tap on the screen asks for permission). If the phone has no voice for the elder's language, the reminder is spoken in English. Medicine and elder names typed in Kannada or Hindi script sound best.
+**The elder's phone ("I take medicines")** is connected once with a 6-digit code from More → Connect phone (works for 15 minutes, one time). After that it only ever shows the elder's screen: the tablet photo, "Take ½ tablet", before/after food, a giant **I TOOK IT** button, Remind me later, and an **SOS** button that is always on screen. The reminder is spoken in Kannada, Hindi or English (tap the tablet to hear it again) and shown as a phone notification. Between doses it just says "No medicine now".
+
+Everything works in English, Hindi and Kannada, on phones and desktops, in light and dark mode, and can be installed to the home screen.
 
 Screenshots are in [`docs/screenshots`](docs/screenshots).

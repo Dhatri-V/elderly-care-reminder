@@ -15,10 +15,17 @@ test('every t("key") used in the app exists', () => {
   for (const file of files.filter((f) => f.endsWith(".jsx"))) {
     for (const match of readFileSync(new URL(file, dir), "utf8").matchAll(/\bt\("(\w+)"/g)) used.add(match[1]);
   }
+  // Keys built in code, like t(`status_${status}`).
+  for (const status of ["pending", "taken", "missed", "snoozed"]) used.add(`status_${status}`);
+  for (const page of ["phone", "visits", "scan", "ask", "report", "people", "alerts"]) {
+    used.add(`more_${page}`);
+    used.add(`more_${page}_hint`);
+  }
+  for (const key of ["nav_today", "nav_medicines", "nav_more", "tabletN", "tabletsN"]) used.add(key);
   expect([...used].filter((k) => !(k in TEXT.en))).toEqual([]);
 });
 
 test("fills in names", () => {
-  expect(translate("en", "todayFor", { name: "Ajji" })).toBe("Ajji's day");
-  expect(translate("kn", "left", { n: "2" })).toBe("2 ಉಳಿದಿದೆ");
+  expect(translate("en", "todayFor", { name: "Ajji" })).toBe("Ajji today");
+  expect(translate("kn", "leftAtHome", { n: "2" })).toBe("ಮನೆಯಲ್ಲಿ 2");
 });

@@ -14,9 +14,10 @@ def local_time(elder: Elder, utc_time: datetime) -> str:
     return utc_time.replace(tzinfo=UTC).astimezone(ZoneInfo(elder.timezone)).strftime("%H:%M")
 
 
-def generate_doses(db: Session, elder: Elder, day: date) -> int:
+def generate_doses(db: Session, elder: Elder, day: date, after: datetime | None = None) -> int:
     """Create the day's DoseEvents from active schedules. Safe to run more than once.
 
+    With `after` (UTC), only doses due after that time are created.
     Returns how many new doses were created.
     """
     schedules = (
@@ -36,6 +37,8 @@ def generate_doses(db: Session, elder: Elder, day: date) -> int:
                 continue
             local = datetime.combine(day, slot_time, tzinfo=tz)
             scheduled_at = local.astimezone(UTC).replace(tzinfo=None)
+            if after and scheduled_at < after:
+                continue
             exists = db.query(DoseEvent).filter_by(schedule_id=s.id, scheduled_at=scheduled_at)
             if exists.first():
                 continue
@@ -57,6 +60,19 @@ def generate_today_for_all(db: Session) -> None:
     """Generate today's doses for every elder, using each elder's own timezone."""
     for elder in db.query(Elder).all():
         generate_doses(db, elder, datetime.now(ZoneInfo(elder.timezone)).date())
+
+
+def refresh_upcoming(db: Session, elder: Elder, schedule: Schedule | None = None) -> None:
+    """After medicines change: replace the schedule's upcoming reminders and create the rest
+    of today's. Times that already passed today are skipped, so nothing shows as missed."""
+    now = utcnow()
+    if schedule is not None:
+        db.query(DoseEvent).filter(
+            DoseEvent.schedule_id == schedule.id,
+            DoseEvent.status == "pending",
+            DoseEvent.scheduled_at >= now,
+        ).delete()
+    generate_doses(db, elder, datetime.now(ZoneInfo(elder.timezone)).date(), after=now)
 
 
 def mark_missed(db: Session) -> int:

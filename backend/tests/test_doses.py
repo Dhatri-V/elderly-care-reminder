@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from app.db import utcnow
 
@@ -62,3 +63,31 @@ def test_snooze_defaults_to_10_minutes(client, auth, elder_with_medicine):
 
     # while snoozed, the elder sees the next dose
     assert client.get(f"/elders/{elder_id}/next-dose", headers=auth).json()["dose_id"] != first
+
+
+def test_new_medicine_gets_todays_upcoming_reminders_only(client, auth, elder_with_medicine):
+    """No 'create today's list' step, and times already gone today aren't marked missed."""
+    elder_id, _ = elder_with_medicine
+    medicine = client.post(
+        f"/elders/{elder_id}/medicines", json={"name": "Amlodipine"}, headers=auth
+    )
+    today = datetime.now(ZoneInfo("Asia/Kolkata")).date().isoformat()
+    body = {"pattern": "1-0-1", "morning_time": "00:00", "night_time": "23:59", "start_date": today}
+    schedule = client.post(f"/medicines/{medicine.json()['id']}/schedules", json=body, headers=auth)
+
+    doses = [
+        d
+        for d in client.get(f"/elders/{elder_id}/doses", headers=auth).json()
+        if d["medicine_id"] == medicine.json()["id"]
+    ]
+    assert len(doses) == 1  # only the 23:59 one
+
+    # Changing the timing replaces the upcoming reminder.
+    body["pattern"] = "0-0-2"
+    client.put(f"/schedules/{schedule.json()['id']}", json=body, headers=auth)
+    doses = [
+        d
+        for d in client.get(f"/elders/{elder_id}/doses", headers=auth).json()
+        if d["medicine_id"] == medicine.json()["id"]
+    ]
+    assert [d["quantity"] for d in doses] == [2]

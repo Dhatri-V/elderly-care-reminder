@@ -3,8 +3,9 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.deps import check_access, current_user
-from app.models import Medicine, Schedule, User
+from app.models import Elder, Medicine, Schedule, User
 from app.schemas import MedicineIn, MedicineOut, ScheduleIn, ScheduleOut
+from app.services import refresh_upcoming
 
 router = APIRouter(tags=["medicines"])
 
@@ -90,10 +91,11 @@ def create_schedule(
     user: User = Depends(current_user),
     db: Session = Depends(get_db),
 ):
-    get_medicine(db, user, medicine_id)
+    medicine = get_medicine(db, user, medicine_id)
     schedule = Schedule(medicine_id=medicine_id, **body.model_dump())
     db.add(schedule)
     db.commit()
+    refresh_upcoming(db, db.get(Elder, medicine.elder_id))
     return schedule
 
 
@@ -115,6 +117,7 @@ def update_schedule(
     for key, value in body.model_dump().items():
         setattr(schedule, key, value)
     db.commit()
+    refresh_upcoming(db, db.get(Elder, schedule.medicine.elder_id), schedule)
     return schedule
 
 

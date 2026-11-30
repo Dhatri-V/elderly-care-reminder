@@ -1,22 +1,55 @@
+import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import Caregiver from "./Caregiver.jsx";
 import ElderScreen from "./ElderScreen.jsx";
 import { LangProvider } from "./i18n.jsx";
 import "./styles.css";
 
-// "#/screen/<token>" is the elder's screen; anything else is the caregiver app.
-const match = location.hash.match(/^#\/screen\/(.+)$/);
-const screenToken = match ? match[1] : null;
+const store = {
+  get: () => {
+    try {
+      return localStorage.getItem("screenToken");
+    } catch {
+      return null;
+    }
+  },
+  set: (value) => {
+    try {
+      if (value) localStorage.setItem("screenToken", value);
+      else localStorage.removeItem("screenToken");
+    } catch {
+      // private mode: the link in the address bar still works
+    }
+  },
+};
 
-createRoot(document.getElementById("root")).render(
-  screenToken ? (
-    <ElderScreen screenToken={screenToken} />
-  ) : (
+// A phone connected with a code remembers it and only ever shows the elder screen.
+// A "#/screen/<token>" link shows it too, without remembering (so family can preview it).
+// Anything else is the family app.
+function App() {
+  const fromLink = location.hash.match(/^#\/screen\/(.+)$/)?.[1];
+  const [screenToken, setScreenToken] = useState(fromLink ?? store.get());
+
+  function connect(token) {
+    store.set(token);
+    setScreenToken(token);
+  }
+
+  function disconnect() {
+    store.set(null);
+    setScreenToken(null);
+    location.hash = "";
+  }
+
+  if (screenToken) return <ElderScreen screenToken={screenToken} onDisconnected={disconnect} />;
+  return (
     <LangProvider>
-      <Caregiver />
+      <Caregiver onElderPhone={connect} />
     </LangProvider>
-  ),
-);
+  );
+}
+
+createRoot(document.getElementById("root")).render(<App />);
 
 // Offline support for the installed app (not in dev, where caching gets in the way).
 if (import.meta.env.PROD && "serviceWorker" in navigator) {

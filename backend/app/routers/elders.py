@@ -1,13 +1,14 @@
 import secrets
+from datetime import timedelta
 
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app import ai
-from app.db import get_db
+from app.db import get_db, utcnow
 from app.deps import check_access, current_user
-from app.models import CaregiverElder, Elder, SosAlert, User
-from app.schemas import ElderIn, ElderOut, SosOut
+from app.models import CaregiverElder, Elder, PairCode, SosAlert, User
+from app.schemas import ElderIn, ElderOut, PairCodeOut, SosOut
 
 router = APIRouter(prefix="/elders", tags=["elders"])
 
@@ -78,3 +79,20 @@ def list_sos(elder_id: int, user: User = Depends(current_user), db: Session = De
         .limit(20)
         .all()
     )
+
+
+@router.post("/{elder_id}/pair-code", response_model=PairCodeOut)
+def new_pair_code(elder_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """A 6-digit code to type on the elder's phone. Replaces any earlier code."""
+    check_access(db, user, elder_id)
+    db.query(PairCode).filter(
+        (PairCode.elder_id == elder_id) | (PairCode.expires_at < utcnow())
+    ).delete()
+    while True:
+        code = f"{secrets.randbelow(1_000_000):06d}"
+        if db.get(PairCode, code) is None:
+            break
+    pair = PairCode(code=code, elder_id=elder_id, expires_at=utcnow() + timedelta(minutes=15))
+    db.add(pair)
+    db.commit()
+    return pair

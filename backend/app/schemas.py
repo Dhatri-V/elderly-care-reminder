@@ -189,3 +189,17 @@ class SosOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int
     created_at: datetime
+
+
+class PairCodeOut(BaseModel):
+    code: str
+    expires_at: datetime
+
+
+class PairIn(BaseModel):
+    code: str = Field(pattern=r"^\d{6}$")
+
+
+class PairOut(BaseModel):
+    screen_token: str
+    elder_name: str

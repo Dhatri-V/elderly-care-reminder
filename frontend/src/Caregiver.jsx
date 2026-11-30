@@ -2,19 +2,15 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "./api.js";
 import { AppContext } from "./app-context.js";
 import { LANGUAGES, useLang, useT } from "./i18n.jsx";
-import Appointments from "./pages/Appointments.jsx";
-import Assistant from "./pages/Assistant.jsx";
 import Medicines from "./pages/Medicines.jsx";
-import Settings, { ElderForm } from "./pages/Settings.jsx";
+import More, { ElderForm } from "./pages/More.jsx";
 import Today from "./pages/Today.jsx";
-import { ConfirmProvider, ErrorState, Field, Icon, Loading, Segmented, ToastProvider, focusFirstError } from "./ui.jsx";
+import { ConfirmProvider, ErrorState, Field, focusFirstError, Icon, Loading, Segmented, ToastProvider } from "./ui.jsx";
 
-const PAGES = {
+const TABS = {
   today: { icon: "home", page: Today },
   medicines: { icon: "pill", page: Medicines },
-  appointments: { icon: "calendar", page: Appointments },
-  assistant: { icon: "spark", page: Assistant },
-  settings: { icon: "settings", page: Settings },
+  more: { icon: "menu", page: More },
 };
 
 const store = {
@@ -35,22 +31,24 @@ const store = {
   },
 };
 
+// "#/more/visits" -> tab "more", sub-page "visits"
 function useRoute() {
-  const read = () => location.hash.replace(/^#\/?/, "").split("/")[0] || "today";
+  const read = () => location.hash.replace(/^#\/?/, "").split("/");
   const [route, setRoute] = useState(read);
   useEffect(() => {
     const onChange = () => setRoute(read());
     window.addEventListener("hashchange", onChange);
     return () => window.removeEventListener("hashchange", onChange);
   }, []);
-  const go = useCallback((name) => {
-    location.hash = `#/${name}`;
+  const go = useCallback((path) => {
+    location.hash = `#/${path}`;
     window.scrollTo(0, 0);
   }, []);
-  return [PAGES[route] ? route : "today", go];
+  const tab = TABS[route[0]] ? route[0] : "today";
+  return [tab, route[1], go];
 }
 
-export default function Caregiver() {
+export default function Caregiver({ onElderPhone }) {
   const [token, setToken] = useState(() => store.get("token"));
   const login = (value) => {
     store.set("token", value);
@@ -58,7 +56,13 @@ export default function Caregiver() {
   };
   return (
     <ToastProvider>
-      <ConfirmProvider>{token ? <Shell token={token} logout={() => login(null)} /> : <Login onLogin={login} />}</ConfirmProvider>
+      <ConfirmProvider>
+        {token ? (
+          <Shell token={token} logout={() => login(null)} />
+        ) : (
+          <Welcome onLogin={login} onElderPhone={onElderPhone} />
+        )}
+      </ConfirmProvider>
     </ToastProvider>
   );
 }
@@ -72,11 +76,101 @@ function Brand() {
   );
 }
 
-function Login({ onLogin }) {
+// First thing anyone sees: who is using this phone?
+function Welcome({ onLogin, onElderPhone }) {
   const t = useT();
   const [lang, setLang] = useLang();
-  const [mode, setMode] = useState("login");
-  const [values, setValues] = useState({ email: "", password: "", repeat: "" });
+  const [step, setStep] = useState("choose");
+
+  if (step === "elder") return <PairPhone onBack={() => setStep("choose")} onConnected={onElderPhone} />;
+  if (step === "family") return <Login onBack={() => setStep("choose")} onLogin={onLogin} />;
+
+  return (
+    <main className="auth">
+      <div className="auth-card">
+        <Brand />
+        <h1>{t("whoUses")}</h1>
+        <button className="choice" onClick={() => setStep("elder")}>
+          <span className="choice-icon" aria-hidden="true">💊</span>
+          <span>
+            <strong>{t("iTake")}</strong>
+            <span className="muted block">{t("iTakeHint")}</span>
+          </span>
+        </button>
+        <button className="choice" onClick={() => setStep("family")}>
+          <span className="choice-icon" aria-hidden="true">🤝</span>
+          <span>
+            <strong>{t("iHelp")}</strong>
+            <span className="muted block">{t("iHelpHint")}</span>
+          </span>
+        </button>
+        <div className="auth-lang">
+          <Segmented name="welcome-lang" label={t("appLanguage")} value={lang} onChange={setLang} options={LANGUAGES} />
+        </div>
+      </div>
+    </main>
+  );
+}
+
+// The elder's phone: type the 6 numbers the family sees in their app.
+function PairPhone({ onBack, onConnected }) {
+  const t = useT();
+  const [code, setCode] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function connect(e) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const { screen_token } = await api("/screen/pair", { method: "POST", body: { code } });
+      onConnected(screen_token);
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main className="auth">
+      <div className="auth-card">
+        <button className="btn ghost small back" onClick={onBack}>
+          ← {t("back")}
+        </button>
+        <h1>{t("typeCode")}</h1>
+        <p className="muted">{t("typeCodeHint")}</p>
+        <form className="form" onSubmit={connect} noValidate>
+          <label className="visually-hidden" htmlFor="pair-code">
+            {t("typeCode")}
+          </label>
+          <input
+            id="pair-code"
+            className="code-input"
+            value={code}
+            onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            placeholder="000000"
+            autoFocus
+          />
+          {error && (
+            <p className="banner danger" role="alert">
+              <Icon name="alert" /> {error}
+            </p>
+          )}
+          <button className="btn block big" disabled={busy || code.length !== 6}>
+            {busy ? t("pleaseWait") : t("connect")}
+          </button>
+        </form>
+      </div>
+    </main>
+  );
+}
+
+function Login({ onBack, onLogin }) {
+  const t = useT();
+  const [mode, setMode] = useState("register");
+  const [values, setValues] = useState({ email: "", password: "" });
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
   const set = (key) => (e) => setValues({ ...values, [key]: e.target.value });
@@ -86,7 +180,6 @@ function Login({ onLogin }) {
     const found = {};
     if (!/^\S+@\S+\.\S+$/.test(values.email)) found.email = t("badEmail");
     if (values.password.length < 8) found.password = t("shortPassword");
-    if (mode === "register" && values.repeat !== values.password) found.repeat = t("passwordsDiffer");
     setErrors(found);
     if (Object.keys(found).length) return focusFirstError();
 
@@ -105,22 +198,10 @@ function Login({ onLogin }) {
   return (
     <main className="auth">
       <div className="auth-card">
-        <Brand />
-        <h1>{mode === "login" ? t("welcomeBack") : t("createAccount")}</h1>
-        <p className="muted">{t("authHint")}</p>
-        <Segmented
-          name="auth-mode"
-          label={t("account")}
-          value={mode}
-          onChange={(m) => {
-            setMode(m);
-            setErrors({});
-          }}
-          options={[
-            ["login", t("signIn")],
-            ["register", t("signUp")],
-          ]}
-        />
+        <button className="btn ghost small back" onClick={onBack}>
+          ← {t("back")}
+        </button>
+        <h1>{mode === "register" ? t("createAccount") : t("welcomeBack")}</h1>
         <form className="form" onSubmit={submit} noValidate>
           <Field label={t("email")} error={errors.email}>
             <input type="email" value={values.email} onChange={set("email")} autoComplete="email" autoFocus />
@@ -133,23 +214,24 @@ function Login({ onLogin }) {
               autoComplete={mode === "login" ? "current-password" : "new-password"}
             />
           </Field>
-          {mode === "register" && (
-            <Field label={t("repeatPassword")} error={errors.repeat}>
-              <input type="password" value={values.repeat} onChange={set("repeat")} autoComplete="new-password" />
-            </Field>
-          )}
           {errors.form && (
             <p className="banner danger" role="alert">
               <Icon name="alert" /> {errors.form}
             </p>
           )}
-          <button className="btn block" disabled={busy}>
-            {busy ? t("pleaseWait") : mode === "login" ? t("signIn") : t("createAccount")}
+          <button className="btn block big" disabled={busy}>
+            {busy ? t("pleaseWait") : mode === "register" ? t("createAccount") : t("signIn")}
           </button>
         </form>
-        <div className="auth-lang">
-          <Segmented name="login-lang" label={t("appLanguage")} value={lang} onChange={setLang} options={LANGUAGES} />
-        </div>
+        <button
+          className="btn ghost block"
+          onClick={() => {
+            setMode(mode === "register" ? "login" : "register");
+            setErrors({});
+          }}
+        >
+          {mode === "register" ? t("haveAccount") : t("newHere")}
+        </button>
       </div>
     </main>
   );
@@ -158,7 +240,7 @@ function Login({ onLogin }) {
 function Shell({ token, logout }) {
   const t = useT();
   const [lang] = useLang();
-  const [route, go] = useRoute();
+  const [tab, sub, go] = useRoute();
   const [elders, setElders] = useState(null);
   const [loadError, setLoadError] = useState(null);
   const [elderId, setElderId] = useState(() => Number(store.get("elder")) || null);
@@ -209,36 +291,43 @@ function Shell({ token, logout }) {
               onSaved={(saved) => {
                 selectElder(saved.id);
                 reloadElders();
+                go("today");
               }}
             />
-            <button className="btn ghost block" onClick={logout}>
-              {t("logOut")}
-            </button>
           </div>
         </main>
       </AppContext.Provider>
     );
   }
 
-  const Page = PAGES[route].page;
-  const switcher = (
-    <label className="switcher">
-      <span className="visually-hidden">{t("caringFor")}</span>
-      <span className="avatar" aria-hidden="true">
-        {elder.name.slice(0, 1)}
+  const Page = TABS[tab].page;
+  // With one person there is nothing to switch, so just show the name.
+  const switcher =
+    elders.length > 1 ? (
+      <label className="switcher">
+        <span className="visually-hidden">{t("lookingAfter")}</span>
+        <span className="avatar" aria-hidden="true">
+          {elder.name.slice(0, 1)}
+        </span>
+        <select value={elder.id} onChange={(e) => selectElder(Number(e.target.value))}>
+          {elders.map((e) => (
+            <option key={e.id} value={e.id}>
+              {e.name}
+            </option>
+          ))}
+        </select>
+      </label>
+    ) : (
+      <span className="switcher">
+        <span className="avatar" aria-hidden="true">
+          {elder.name.slice(0, 1)}
+        </span>
+        <strong>{elder.name}</strong>
       </span>
-      <select value={elder.id} onChange={(e) => selectElder(Number(e.target.value))}>
-        {elders.map((e) => (
-          <option key={e.id} value={e.id}>
-            {e.name}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
+    );
   const navLinks = (className) =>
-    Object.entries(PAGES).map(([name, { icon }]) => (
-      <a key={name} href={`#/${name}`} className={className} aria-current={route === name ? "page" : undefined}>
+    Object.entries(TABS).map(([name, { icon }]) => (
+      <a key={name} href={`#/${name}`} className={className} aria-current={tab === name ? "page" : undefined}>
         <Icon name={icon} />
         <span>{t(`nav_${name}`)}</span>
       </a>
@@ -252,7 +341,6 @@ function Shell({ token, logout }) {
       <div className="shell">
         <aside className="sidebar">
           <Brand />
-          <span className="eyebrow">{t("caringFor")}</span>
           {switcher}
           <nav aria-label={t("menu")}>{navLinks("nav-link")}</nav>
         </aside>
@@ -262,7 +350,7 @@ function Shell({ token, logout }) {
             {switcher}
           </header>
           <main id="main" tabIndex="-1">
-            <Page key={`${route}-${elder.id}`} />
+            <Page key={`${tab}-${elder.id}`} sub={sub} />
           </main>
         </div>
         <nav className="tabbar" aria-label={t("menu")}>

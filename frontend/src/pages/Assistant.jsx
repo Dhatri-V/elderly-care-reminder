@@ -2,42 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { dayIn, readAsDataUrl, useApp } from "../app-context.js";
 import { useT } from "../i18n.jsx";
 import { parsePattern } from "../pattern.js";
-import { Empty, Field, Icon, Loaded, Modal, Segmented, useConfirm, useLoad, useSubmit, useToast, focusFirstError } from "../ui.jsx";
-import { PatternPreview } from "./Medicines.jsx";
-
-export default function Assistant() {
-  const { elder } = useApp();
-  const t = useT();
-  const [tab, setTab] = useState("scan");
-  return (
-    <div className="stack">
-      <header className="page-head">
-        <div>
-          <p className="eyebrow">{elder.name}</p>
-          <h1>{t("assistant")}</h1>
-        </div>
-      </header>
-      <Segmented
-        name="assistant-tab"
-        label={t("assistant")}
-        value={tab}
-        onChange={setTab}
-        options={[
-          ["scan", t("scanTab")],
-          ["ask", t("askTab")],
-          ["week", t("weekTab")],
-        ]}
-      />
-      {tab === "scan" && <Scan key={elder.id} />}
-      {tab === "ask" && <Ask key={elder.id} />}
-      {tab === "week" && <Week key={elder.id} />}
-    </div>
-  );
-}
+import { Empty, Field, Icon, Loaded, Modal, useConfirm, useLoad, useSubmit, useToast, focusFirstError } from "../ui.jsx";
+import { SlotPicker, toAmounts, toPattern } from "./Medicines.jsx";
 
 // ---------- prescription scan: photo -> drafts -> caregiver checks -> save ----------
 
-function Scan() {
+export function Scan() {
   const { call, elder, go } = useApp();
   const t = useT();
   const toast = useToast();
@@ -86,9 +56,9 @@ function Scan() {
   }
 
   return (
-    <div className="grid-2 scan">
+    <div className="stack scan">
+      <h1>{t("more_scan")}</h1>
       <section className="card">
-        <h2>{t("scanTitle")}</h2>
         <p className="muted">{t("scanHint")}</p>
         <label className="dropzone">
           <input type="file" accept="image/*" capture="environment" onChange={pick} className="visually-hidden" />
@@ -147,10 +117,13 @@ function Scan() {
                       <input value={d.strength} onChange={(e) => update(i, "strength", e.target.value)} disabled={!d.keep} />
                     </Field>
                   </div>
+                  {d.keep && (
+                    <>
+                      <SlotPicker amounts={toAmounts(d.pattern)} onChange={(a) => update(i, "pattern", toPattern(a))} />
+                      {patternError && <p className="field-error">{t("qWhenMissing")}</p>}
+                    </>
+                  )}
                   <div className="row two">
-                    <Field label={t("doses")} error={patternError ? t(patternError) : null}>
-                      <input value={d.pattern} onChange={(e) => update(i, "pattern", e.target.value)} disabled={!d.keep} />
-                    </Field>
                     <Field label={t("food")}>
                       <select value={d.food_timing} onChange={(e) => update(i, "food_timing", e.target.value)} disabled={!d.keep}>
                         {["before", "after", "with", "any"].map((f) => (
@@ -161,7 +134,6 @@ function Scan() {
                       </select>
                     </Field>
                   </div>
-                  {d.keep && !patternError && <PatternPreview pattern={d.pattern} compact />}
                 </fieldset>
               );
             })}
@@ -181,7 +153,7 @@ function Scan() {
 
 // ---------- questions about the elder's documents, with sources ----------
 
-function Ask() {
+export function Ask() {
   const { call, elder } = useApp();
   const t = useT();
   const toast = useToast();
@@ -223,9 +195,9 @@ function Ask() {
   }
 
   return (
-    <div className="grid-2 ask">
+    <div className="stack ask">
+      <h1>{t("more_ask")}</h1>
       <section className="card chat">
-        <h2>{t("askTitle")}</h2>
         <p className="muted small">{t("askHint")}</p>
         <div className="messages" aria-live="polite">
           {messages.length === 0 && <p className="muted">{t("askEmpty")}</p>}
@@ -368,7 +340,7 @@ function DocumentForm({ onClose, onSaved }) {
 
 // ---------- weekly report ----------
 
-function Week() {
+export function Week() {
   const { call, elder } = useApp();
   const t = useT();
   const [report, setReport] = useState(null);
@@ -387,7 +359,8 @@ function Week() {
   }
 
   return (
-    <section className="card">
+    <section className="stack">
+      <h1>{t("more_report")}</h1>
       <div className="row spread">
         <h2>{t("weekTitle")}</h2>
         <button className="btn" onClick={write} disabled={loading}>

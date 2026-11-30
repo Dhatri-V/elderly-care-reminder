@@ -23,6 +23,11 @@ const PATHS = {
   bell: "M6 16V11a6 6 0 1 1 12 0v5l2 2H4zM10 21h4",
   logout: "M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10",
   user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0",
+  users: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M16 3.5a4 4 0 0 1 0 7M22 21a7 7 0 0 0-4-6.3",
+  phone: "M7 2h10v20H7zM11 18h2",
+  chat: "M4 5h16v11H9l-5 4z",
+  chart: "M4 20V10M10 20V4M16 20v-7M22 20H2",
+  menu: "M4 7h16M4 12h16M4 17h16",
 };
 
 export function Icon({ name, size = 20 }) {
