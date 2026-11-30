@@ -27,12 +27,23 @@ class AIError(Exception):
     pass
 
 
+KEY_NAMES = {"gemini/": "GEMINI_API_KEY", "openrouter/": "OPENROUTER_API_KEY"}
+
+
 def api_key_for(model: str) -> str | None:
     """Keys live in settings (.env); LiteLLM would otherwise only look in os.environ."""
     if model.startswith("gemini/"):
         return settings.gemini_api_key or None
     if model.startswith("openrouter/"):
         return settings.openrouter_api_key or None
+    return None
+
+
+def missing_key(model: str) -> str | None:
+    """Name of the .env key this model needs but doesn't have."""
+    for prefix, name in KEY_NAMES.items():
+        if model.startswith(prefix) and not api_key_for(model):
+            return name
     return None
 
 
@@ -65,6 +76,9 @@ def chat(messages: list[dict]) -> str:
     """Ask the first model that works: Gemini first, then the fallbacks."""
     for model in settings.llm_models.split(","):
         model = model.strip()
+        if missing_key(model):
+            log.warning("AI model %s skipped: %s is not set", model, missing_key(model))
+            continue
         try:
             return ask_model(model, messages)
         except Exception as e:  # any provider error or timeout: try the next model
