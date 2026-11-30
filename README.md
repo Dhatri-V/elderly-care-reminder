@@ -1,5 +1,39 @@
 # Elderly Care & Medicine Reminder
 
+Caregivers set up medicines, schedules and appointments; the elder sees one simple screen that speaks each reminder.
+
+## Run the whole app
+
+Needs Python 3.11+ and Node 20+. Three terminals:
+
+```bash
+# 1. API (http://127.0.0.1:8000/docs)
+cd backend
+python3 -m venv .venv && source .venv/bin/activate
+pip install -e ".[dev,analytics]"
+cp .env.example .env            # then fill in the keys you have (all optional)
+uvicorn app.main:app --reload
+```
+
+```bash
+# 2. App (http://localhost:5173)
+cd frontend
+npm install
+npm run dev
+```
+
+```bash
+# 3. Analytics dashboard (http://localhost:8501)
+cd backend && source .venv/bin/activate
+streamlit run analytics.py
+```
+
+Then open http://localhost:5173, register as a caregiver, add an elder, a medicine and a schedule, and open the elder's "Elder screen link" on their phone.
+
+If port 8000 is taken, run the API with `--port 8010` and start the app with `API_PORT=8010 npm run dev`.
+
+Without any keys the app still works: reminders, the elder screen, SOS, appointments and analytics need none. `TELEGRAM_BOT_TOKEN` turns on caregiver alerts, and `GEMINI_API_KEY` turns on the AI helpers.
+
 ## Backend
 
 FastAPI + SQLAlchemy API in `backend/`. Uses SQLite by default; set `DATABASE_URL` (see `backend/.env.example`) for MySQL, e.g. `mysql+pymysql://user:pass@host:3306/elderly_care`.
@@ -27,7 +61,7 @@ Each elder has a `screen_token` (shown in `GET /elders/{id}`). The elder's devic
 
 ### AI helpers
 
-Set `GEMINI_API_KEY` (and `OPENROUTER_API_KEY` for the Qwen / Nemotron fallbacks). Models are tried in the order of `LLM_MODELS`.
+Set `GEMINI_API_KEY` (free at https://aistudio.google.com/apikey). Models are tried in the order of `LLM_MODELS`, and each gets up to `AI_TIMEOUT_SECONDS`. The default list uses only free models: Gemini Flash, then Gemini Flash-Lite, then a free Nemotron model on OpenRouter (needs `OPENROUTER_API_KEY`). Models without a key are skipped. To use Qwen, add e.g. `openrouter/qwen/qwen3.7-flash` to `LLM_MODELS` (a paid OpenRouter model).
 
 - `POST /elders/{id}/prescriptions/scan`: reads a prescription photo into draft medicines. **Nothing is saved** until the caregiver checks them and calls `POST /elders/{id}/prescriptions/confirm`.
 - `POST /elders/{id}/documents` and `POST /elders/{id}/ask`: answers questions only from that elder's documents (stored in ChromaDB in `CHROMA_DIR`), with numbered sources. Dosage questions are refused.
@@ -60,4 +94,4 @@ npm run build   # production build in dist/
 ```
 
 - **Caregivers** open the app, log in, add elders, medicines, schedules and appointments.
-- **Elders** use the "Elder screen link" from the caregiver page (`/#/screen/<token>`): one big screen with the tablet photo, name, dose, food timing, a huge **I TOOK IT** button, **Remind me later** and **SOS**. Reminders are spoken in Kannada, Hindi or English. If the phone has no voice for the elder's language, the reminder is spoken in English. Medicine and elder names typed in Kannada or Hindi script sound best.
+- **Elders** use the "Elder screen link" from the caregiver page (`/#/screen/<token>`): one big screen with the tablet photo, name, dose, food timing, a huge **I TOOK IT** button, **Remind me later** and **SOS**. Reminders are spoken in Kannada, Hindi or English, and shown as a phone notification once the caregiver taps **🔔 Turn on alerts** on the elder screen (works while the app is open or in the background). If the phone has no voice for the elder's language, the reminder is spoken in English. Medicine and elder names typed in Kannada or Hindi script sound best.
