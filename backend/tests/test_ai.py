@@ -67,7 +67,7 @@ def test_chat_falls_back_to_next_model(monkeypatch):
 
     def completion(model, messages, temperature, api_key, timeout, num_retries):
         tried.append((model, api_key))
-        if model.startswith("gemini/"):
+        if not model.startswith("openrouter/"):
             raise RuntimeError("quota")
 
         class R:
@@ -78,13 +78,26 @@ def test_chat_falls_back_to_next_model(monkeypatch):
     monkeypatch.setattr(ai.litellm, "completion", completion)
     assert ai.chat([{"role": "user", "content": "x"}]) == "hi"
     assert tried[0] == ("gemini/gemini-flash-latest", "g-key")
-    assert tried[1][1] == "o-key"  # fallback gets the OpenRouter key
-    assert len(tried) == 2
+    assert tried[1] == ("gemini/gemini-flash-lite-latest", "g-key")
+    assert tried[2][1] == "o-key"  # OpenRouter fallback gets its own key
+    assert len(tried) == 3
+
+
+def test_chat_skips_models_without_a_key(monkeypatch):
+    tried = []
+    monkeypatch.setattr(ai.settings, "gemini_api_key", "")
+    monkeypatch.setattr(ai.settings, "openrouter_api_key", "o-key")
+    monkeypatch.setattr(ai.litellm, "completion", lambda **kw: tried.append(kw["model"]) or 1 / 0)
+
+    with pytest.raises(ai.AIError):
+        ai.chat([{"role": "user", "content": "x"}])
+    assert tried == ["openrouter/nvidia/nemotron-3.5-lightning:free"]
 
 
 def test_stuck_model_is_given_up_on_quickly(monkeypatch):
     monkeypatch.setattr(ai.settings, "ai_timeout_seconds", 0.2)
     monkeypatch.setattr(ai.settings, "llm_models", "gemini/slow")
+    monkeypatch.setattr(ai.settings, "gemini_api_key", "g-key")
     monkeypatch.setattr(ai.litellm, "completion", lambda **kwargs: time.sleep(3))
 
     start = time.monotonic()

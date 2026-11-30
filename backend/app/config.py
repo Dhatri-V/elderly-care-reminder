@@ -14,11 +14,12 @@ class Settings(BaseSettings):
     missed_after_minutes: int = 30
     run_scheduler: bool = True
 
-    # Tried in order.
+    # Tried in order. All free: Gemini's free tier, then a free OpenRouter model.
+    # Models whose key is not set are skipped.
     llm_models: str = (
         "gemini/gemini-flash-latest,"  # always Google's current Flash model
-        "openrouter/qwen/qwen-2.5-72b-instruct,"
-        "openrouter/nvidia/llama-3.1-nemotron-70b-instruct"
+        "gemini/gemini-flash-lite-latest,"
+        "openrouter/nvidia/nemotron-3.5-lightning:free"
     )
     ai_timeout_seconds: float = 60
     gemini_api_key: str = ""
