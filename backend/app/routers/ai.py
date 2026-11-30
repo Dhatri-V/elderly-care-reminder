@@ -17,6 +17,7 @@ from app.schemas import (
     PrescriptionItem,
     ScanIn,
 )
+from app.services import refresh_upcoming
 
 router = APIRouter(prefix="/elders/{elder_id}", tags=["ai"])
 
@@ -73,6 +74,7 @@ def confirm(
         db.add(medicine)
         medicines.append(medicine)
     db.commit()
+    refresh_upcoming(db, check_access(db, user, elder_id))
     return medicines
 
 

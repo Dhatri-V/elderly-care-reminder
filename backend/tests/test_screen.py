@@ -1,6 +1,7 @@
 import pytest
 
 from app import notify
+from app.routers import screen as screen_router
 
 
 @pytest.fixture
@@ -94,3 +95,29 @@ def test_appointments(client, auth, login, screen, elder_with_medicine):
     assert client.get(url, headers=other).status_code == 404
     assert client.delete(f"/appointments/{appointment_id}", headers=other).status_code == 404
     assert client.delete(f"/appointments/{appointment_id}", headers=auth).status_code == 204
+
+
+def test_pair_a_phone_with_a_code(client, auth, elder_with_medicine):
+    elder_id, _ = elder_with_medicine
+    code = client.post(f"/elders/{elder_id}/pair-code", headers=auth).json()["code"]
+    assert len(code) == 6 and code.isdigit()
+
+    r = client.post("/screen/pair", json={"code": code})
+    assert r.status_code == 200
+    assert r.json()["elder_name"] == "Ajji"
+    screen_token = r.json()["screen_token"]
+    assert client.get("/screen", headers={"X-Screen-Token": screen_token}).status_code == 200
+
+    # A code works once.
+    assert client.post("/screen/pair", json={"code": code}).status_code == 404
+
+
+def test_pair_code_is_private_and_guessing_is_limited(client, login, elder_with_medicine):
+    elder_id, _ = elder_with_medicine
+    stranger = login("stranger@example.com")
+    assert client.post(f"/elders/{elder_id}/pair-code", headers=stranger).status_code == 404
+
+    screen_router.failed_pairs.clear()
+    statuses = [client.post("/screen/pair", json={"code": "000000"}).status_code for _ in range(11)]
+    assert statuses[:10] == [404] * 10
+    assert statuses[10] == 429
