@@ -25,6 +25,20 @@ function speak(name, dose, lang) {
   window.speechSynthesis.speak(utterance);
 }
 
+// Show a phone notification too, so the reminder is seen when the screen is in the background.
+async function notify(name, dose, lang) {
+  if (!("Notification" in window) || Notification.permission !== "granted") return;
+  const options = {
+    body: reminderText(name, dose, lang),
+    tag: `dose-${dose.dose_id}`,
+    icon: "/icon.svg",
+    data: { url: location.href },
+  };
+  const registration = await navigator.serviceWorker?.getRegistration();
+  if (registration) registration.showNotification(dose.medicine_name, options);
+  else new Notification(dose.medicine_name, options);
+}
+
 const timeText = (date) => date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 
 // The ONE screen the elder sees.
@@ -32,6 +46,9 @@ export default function ElderScreen({ screenToken }) {
   const [screen, setScreen] = useState(null);
   const [error, setError] = useState("");
   const [sosSent, setSosSent] = useState(false);
+  const [canNotify, setCanNotify] = useState(
+    "Notification" in window && Notification.permission === "default",
+  );
   const spokenFor = useRef(null);
 
   async function load() {
@@ -62,6 +79,7 @@ export default function ElderScreen({ screenToken }) {
     if (due && spokenFor.current !== dose.dose_id) {
       spokenFor.current = dose.dose_id;
       speak(screen.elder_name, dose, lang);
+      notify(screen.elder_name, dose, lang);
     }
   }, [due, dose?.dose_id]);
 
@@ -129,6 +147,15 @@ export default function ElderScreen({ screenToken }) {
             timeStyle: "short",
           })}
         </p>
+      )}
+
+      {canNotify && (
+        <button
+          className="later"
+          onClick={() => Notification.requestPermission().then(() => setCanNotify(false))}
+        >
+          🔔 {words.alerts}
+        </button>
       )}
 
       <button className="sos" onClick={sos}>
