@@ -1,321 +1,274 @@
-import { useEffect, useState } from "react";
-import AiTools from "./AiTools.jsx";
-import { api, fromUtc } from "./api.js";
+import { useCallback, useEffect, useState } from "react";
+import { api } from "./api.js";
+import { AppContext } from "./app-context.js";
+import { LANGUAGES, useLang, useT } from "./i18n.jsx";
+import Appointments from "./pages/Appointments.jsx";
+import Assistant from "./pages/Assistant.jsx";
+import Medicines from "./pages/Medicines.jsx";
+import Settings, { ElderForm } from "./pages/Settings.jsx";
+import Today from "./pages/Today.jsx";
+import { ConfirmProvider, ErrorState, Field, Icon, Loading, Segmented, ToastProvider, focusFirstError } from "./ui.jsx";
 
-// Read a <form> into a plain object, dropping empty fields.
-function formData(event) {
-  event.preventDefault();
-  const data = Object.fromEntries(new FormData(event.target));
-  for (const key of Object.keys(data)) if (data[key] === "") delete data[key];
-  return data;
-}
+const PAGES = {
+  today: { icon: "home", page: Today },
+  medicines: { icon: "pill", page: Medicines },
+  appointments: { icon: "calendar", page: Appointments },
+  assistant: { icon: "spark", page: Assistant },
+  settings: { icon: "settings", page: Settings },
+};
 
-const todayIn = (timezone) => new Date().toLocaleDateString("en-CA", { timeZone: timezone });
-
-function Login({ onLogin }) {
-  const [error, setError] = useState("");
-
-  async function submit(event, register) {
-    const body = formData(event);
+const store = {
+  get: (key) => {
     try {
-      if (register) await api("/auth/register", { method: "POST", body });
-      const { access_token } = await api("/auth/login", { method: "POST", body });
-      onLogin(access_token);
-    } catch (e) {
-      setError(e.message);
+      return localStorage.getItem(key);
+    } catch {
+      return null;
     }
-  }
+  },
+  set: (key, value) => {
+    try {
+      if (value == null) localStorage.removeItem(key);
+      else localStorage.setItem(key, value);
+    } catch {
+      // private mode: just don't remember
+    }
+  },
+};
 
-  return (
-    <form className="card" onSubmit={(e) => submit(e, e.nativeEvent.submitter?.value === "register")}>
-      <h2>Caregiver login</h2>
-      <input name="email" type="email" placeholder="Email" required />
-      <input name="password" type="password" placeholder="Password (8+ characters)" required />
-      <div className="row">
-        <button value="login">Log in</button>
-        <button value="register" className="secondary">
-          Create account
-        </button>
-      </div>
-      {error && <p className="error">{error}</p>}
-    </form>
-  );
-}
-
-function Medicine({ medicine, token, onChange }) {
-  const [schedules, setSchedules] = useState([]);
-  const [error, setError] = useState("");
-  const load = () => api(`/medicines/${medicine.id}/schedules`, { token }).then(setSchedules);
+function useRoute() {
+  const read = () => location.hash.replace(/^#\/?/, "").split("/")[0] || "today";
+  const [route, setRoute] = useState(read);
   useEffect(() => {
-    load();
-  }, [medicine.id]);
-
-  async function addSchedule(event) {
-    const body = formData(event);
-    try {
-      await api(`/medicines/${medicine.id}/schedules`, { method: "POST", body, token });
-      event.target.reset();
-      setError("");
-      load();
-    } catch (e) {
-      setError(e.message);
-    }
-  }
-
-  async function remove() {
-    await api(`/medicines/${medicine.id}`, { method: "DELETE", token });
-    onChange();
-  }
-
-  return (
-    <li className="card">
-      <div className="row spread">
-        <strong>
-          {medicine.name} {medicine.strength}
-        </strong>
-        <button className="link" onClick={remove}>
-          Delete
-        </button>
-      </div>
-      <p className="muted">
-        {medicine.food_timing} food · stock {medicine.stock_count} (refill at{" "}
-        {medicine.refill_threshold})
-      </p>
-      <ul>
-        {schedules.map((s) => (
-          <li key={s.id}>
-            {s.pattern} from {s.start_date}
-            {s.end_date && ` to ${s.end_date}`} ({s.morning_time.slice(0, 5)} /{" "}
-            {s.afternoon_time.slice(0, 5)} / {s.night_time.slice(0, 5)})
-          </li>
-        ))}
-      </ul>
-      <form className="row" onSubmit={addSchedule}>
-        <input name="pattern" placeholder="1-0-1 or ½-0-1" required />
-        <input name="start_date" type="date" defaultValue={todayIn()} required />
-        <input name="end_date" type="date" title="End date (optional)" />
-        <button>Add schedule</button>
-      </form>
-      {error && <p className="error">{error}</p>}
-    </li>
-  );
-}
-
-function Elder({ elder, token, onChange }) {
-  const [medicines, setMedicines] = useState([]);
-  const [appointments, setAppointments] = useState([]);
-  const [doses, setDoses] = useState([]);
-  const [error, setError] = useState("");
-  const base = `/elders/${elder.id}`;
-  const today = todayIn(elder.timezone);
-
-  const localDay = (d) =>
-    fromUtc(d.scheduled_at).toLocaleDateString("en-CA", { timeZone: elder.timezone });
-
-  function load() {
-    api(`${base}/medicines`, { token }).then(setMedicines);
-    api(`${base}/appointments`, { token }).then(setAppointments);
-    api(`${base}/doses`, { token }).then((all) => setDoses(all.filter((d) => localDay(d) === today)));
-  }
-
-  useEffect(load, [elder.id]);
-
-  async function post(path, event, method = "POST") {
-    const body = event ? formData(event) : undefined;
-    try {
-      await api(path, { method, body, token });
-      event?.target.reset();
-      setError("");
-      load();
-    } catch (e) {
-      setError(e.message);
-    }
-  }
-
-  async function newLink() {
-    await api(`${base}/screen-token`, { method: "POST", token });
-    onChange();
-  }
-
-  const link = `${location.origin}/#/screen/${elder.screen_token}`;
-
-  return (
-    <section>
-      <h2>{elder.name}</h2>
-      {error && <p className="error">{error}</p>}
-
-      <div className="card">
-        <h3>Elder screen link</h3>
-        <p className="muted">Open this on {elder.name}'s phone or tablet and add it to the home screen.</p>
-        <input readOnly value={link} onFocus={(e) => e.target.select()} />
-        <div className="row">
-          <a href={link} target="_blank" rel="noreferrer">
-            Open screen
-          </a>
-          <button className="link" onClick={newLink}>
-            Make a new link (old one stops working)
-          </button>
-        </div>
-      </div>
-
-      <div className="card">
-        <div className="row spread">
-          <h3>Today ({today})</h3>
-          <button onClick={() => post(`${base}/doses/generate?day=${today}`)}>Create today's doses</button>
-        </div>
-        <ul>
-          {doses.map((d) => (
-            <li key={d.id}>
-              {fromUtc(d.scheduled_at).toLocaleTimeString([], {
-                hour: "numeric",
-                minute: "2-digit",
-                timeZone: elder.timezone,
-              })}{" "}
-              · {medicines.find((m) => m.id === d.medicine_id)?.name} × {d.quantity} ·{" "}
-              <span className={`status ${d.status}`}>{d.status}</span>
-            </li>
-          ))}
-        </ul>
-      </div>
-
-      <h3>Medicines</h3>
-      <ul className="plain">
-        {medicines.map((m) => (
-          <Medicine key={m.id} medicine={m} token={token} onChange={load} />
-        ))}
-      </ul>
-      <form className="card" onSubmit={(e) => post(`${base}/medicines`, e)}>
-        <h3>Add medicine</h3>
-        <input name="name" placeholder="Name" required />
-        <input name="strength" placeholder="Strength, e.g. 500 mg" />
-        <input name="photo_url" type="url" placeholder="Photo of the tablet (URL)" />
-        <label>
-          Food
-          <select name="food_timing" defaultValue="after">
-            <option value="before">Before food</option>
-            <option value="after">After food</option>
-            <option value="with">With food</option>
-            <option value="any">Any time</option>
-          </select>
-        </label>
-        <div className="row">
-          <label>
-            Tablets in stock <input name="stock_count" type="number" step="0.5" min="0" />
-          </label>
-          <label>
-            Alert when stock is <input name="refill_threshold" type="number" step="0.5" min="0" />
-          </label>
-        </div>
-        <button>Add medicine</button>
-      </form>
-
-      <h3>Appointments</h3>
-      <ul>
-        {appointments.map((a) => (
-          <li key={a.id}>
-            {a.starts_at.replace("T", " ").slice(0, 16)} · {a.title}
-            {a.doctor && ` with ${a.doctor}`}
-            {a.location && ` at ${a.location}`}{" "}
-            <button className="link" onClick={() => post(`/appointments/${a.id}`, null, "DELETE")}>
-              Delete
-            </button>
-          </li>
-        ))}
-      </ul>
-      <form className="card row" onSubmit={(e) => post(`${base}/appointments`, e)}>
-        <input name="title" placeholder="What, e.g. Eye checkup" required />
-        <input name="doctor" placeholder="Doctor" />
-        <input name="location" placeholder="Where" />
-        <input name="starts_at" type="datetime-local" required />
-        <button>Add appointment</button>
-      </form>
-
-      <AiTools elderId={elder.id} token={token} onChange={load} />
-    </section>
-  );
+    const onChange = () => setRoute(read());
+    window.addEventListener("hashchange", onChange);
+    return () => window.removeEventListener("hashchange", onChange);
+  }, []);
+  const go = useCallback((name) => {
+    location.hash = `#/${name}`;
+    window.scrollTo(0, 0);
+  }, []);
+  return [PAGES[route] ? route : "today", go];
 }
 
 export default function Caregiver() {
-  const [token, setToken] = useState(() => localStorage.getItem("token"));
-  const [elders, setElders] = useState([]);
-  const [selected, setSelected] = useState(null);
-  const [message, setMessage] = useState("");
+  const [token, setToken] = useState(() => store.get("token"));
+  const login = (value) => {
+    store.set("token", value);
+    setToken(value);
+  };
+  return (
+    <ToastProvider>
+      <ConfirmProvider>{token ? <Shell token={token} logout={() => login(null)} /> : <Login onLogin={login} />}</ConfirmProvider>
+    </ToastProvider>
+  );
+}
 
-  function login(newToken) {
-    localStorage.setItem("token", newToken);
-    setToken(newToken);
+function Brand() {
+  return (
+    <span className="brand">
+      <img src="/icon.svg" alt="" width="32" height="32" />
+      <span>Medicine Reminder</span>
+    </span>
+  );
+}
+
+function Login({ onLogin }) {
+  const t = useT();
+  const [lang, setLang] = useLang();
+  const [mode, setMode] = useState("login");
+  const [values, setValues] = useState({ email: "", password: "", repeat: "" });
+  const [errors, setErrors] = useState({});
+  const [busy, setBusy] = useState(false);
+  const set = (key) => (e) => setValues({ ...values, [key]: e.target.value });
+
+  async function submit(e) {
+    e.preventDefault();
+    const found = {};
+    if (!/^\S+@\S+\.\S+$/.test(values.email)) found.email = t("badEmail");
+    if (values.password.length < 8) found.password = t("shortPassword");
+    if (mode === "register" && values.repeat !== values.password) found.repeat = t("passwordsDiffer");
+    setErrors(found);
+    if (Object.keys(found).length) return focusFirstError();
+
+    setBusy(true);
+    const body = { email: values.email.trim(), password: values.password };
+    try {
+      if (mode === "register") await api("/auth/register", { method: "POST", body });
+      const { access_token } = await api("/auth/login", { method: "POST", body });
+      onLogin(access_token);
+    } catch (err) {
+      setErrors({ form: err.status === 401 ? t("wrongLogin") : err.message });
+      setBusy(false);
+    }
   }
-
-  function logout() {
-    localStorage.removeItem("token");
-    setToken(null);
-  }
-
-  const loadElders = () =>
-    api("/elders", { token })
-      .then(setElders)
-      .catch((e) => e.status === 401 && logout());
-
-  useEffect(() => {
-    if (token) loadElders();
-  }, [token]);
-
-  if (!token) return <main className="caregiver"><Login onLogin={login} /></main>;
-
-  async function addElder(event) {
-    const body = formData(event);
-    const elder = await api("/elders", { method: "POST", body, token });
-    event.target.reset();
-    await loadElders();
-    setSelected(elder.id);
-  }
-
-  async function saveTelegram(event) {
-    await api("/auth/me/telegram", { method: "PUT", body: formData(event), token });
-    setMessage("Telegram alerts are on.");
-  }
-
-  const elder = elders.find((e) => e.id === selected);
 
   return (
-    <main className="caregiver">
-      <header className="row spread">
-        <h1>Medicine Reminder</h1>
-        <button className="link" onClick={logout}>
-          Log out
-        </button>
-      </header>
-
-      <nav className="row">
-        {elders.map((e) => (
-          <button key={e.id} className={e.id === selected ? "" : "secondary"} onClick={() => setSelected(e.id)}>
-            {e.name}
+    <main className="auth">
+      <div className="auth-card">
+        <Brand />
+        <h1>{mode === "login" ? t("welcomeBack") : t("createAccount")}</h1>
+        <p className="muted">{t("authHint")}</p>
+        <Segmented
+          name="auth-mode"
+          label={t("account")}
+          value={mode}
+          onChange={(m) => {
+            setMode(m);
+            setErrors({});
+          }}
+          options={[
+            ["login", t("signIn")],
+            ["register", t("signUp")],
+          ]}
+        />
+        <form className="form" onSubmit={submit} noValidate>
+          <Field label={t("email")} error={errors.email}>
+            <input type="email" value={values.email} onChange={set("email")} autoComplete="email" autoFocus />
+          </Field>
+          <Field label={t("password")} hint={mode === "register" ? t("passwordHint") : null} error={errors.password}>
+            <input
+              type="password"
+              value={values.password}
+              onChange={set("password")}
+              autoComplete={mode === "login" ? "current-password" : "new-password"}
+            />
+          </Field>
+          {mode === "register" && (
+            <Field label={t("repeatPassword")} error={errors.repeat}>
+              <input type="password" value={values.repeat} onChange={set("repeat")} autoComplete="new-password" />
+            </Field>
+          )}
+          {errors.form && (
+            <p className="banner danger" role="alert">
+              <Icon name="alert" /> {errors.form}
+            </p>
+          )}
+          <button className="btn block" disabled={busy}>
+            {busy ? t("pleaseWait") : mode === "login" ? t("signIn") : t("createAccount")}
           </button>
-        ))}
-      </nav>
-
-      {elder ? (
-        <Elder key={elder.id} elder={elder} token={token} onChange={loadElders} />
-      ) : (
-        <p className="muted">Pick an elder above, or add one below.</p>
-      )}
-
-      <form className="card row" onSubmit={addElder}>
-        <input name="name" placeholder="Elder's name" required />
-        <select name="language" defaultValue="kn">
-          <option value="kn">ಕನ್ನಡ Kannada</option>
-          <option value="hi">हिन्दी Hindi</option>
-          <option value="en">English</option>
-        </select>
-        <input name="timezone" defaultValue="Asia/Kolkata" />
-        <button>Add elder</button>
-      </form>
-
-      <form className="card row" onSubmit={saveTelegram}>
-        <input name="chat_id" placeholder="Your Telegram chat id (for alerts)" required />
-        <button>Save</button>
-        {message && <span className="muted">{message}</span>}
-      </form>
+        </form>
+        <div className="auth-lang">
+          <Segmented name="login-lang" label={t("appLanguage")} value={lang} onChange={setLang} options={LANGUAGES} />
+        </div>
+      </div>
     </main>
+  );
+}
+
+function Shell({ token, logout }) {
+  const t = useT();
+  const [lang] = useLang();
+  const [route, go] = useRoute();
+  const [elders, setElders] = useState(null);
+  const [loadError, setLoadError] = useState(null);
+  const [elderId, setElderId] = useState(() => Number(store.get("elder")) || null);
+
+  // The api with the login token. Any 401 means the login expired.
+  const call = useCallback(
+    (path, options = {}) =>
+      api(path, { ...options, token }).catch((e) => {
+        if (e.status === 401) logout();
+        throw e;
+      }),
+    [token],
+  );
+
+  const reloadElders = useCallback(async () => {
+    try {
+      setElders(await call("/elders"));
+      setLoadError(null);
+    } catch (e) {
+      setLoadError(e);
+    }
+  }, [call]);
+
+  useEffect(() => {
+    reloadElders();
+  }, [reloadElders]);
+
+  const selectElder = (id) => {
+    setElderId(id);
+    store.set("elder", String(id));
+  };
+
+  if (loadError && !elders) return <ErrorState error={loadError} onRetry={reloadElders} />;
+  if (!elders) return <Loading />;
+
+  const elder = elders.find((e) => e.id === elderId) ?? elders[0];
+  const context = { call, elders, elder, reloadElders, selectElder, lang, go, logout };
+
+  if (elders.length === 0) {
+    return (
+      <AppContext.Provider value={context}>
+        <main className="auth">
+          <div className="auth-card">
+            <Brand />
+            <h1>{t("firstPersonTitle")}</h1>
+            <p className="muted">{t("firstPersonHint")}</p>
+            <ElderForm
+              onSaved={(saved) => {
+                selectElder(saved.id);
+                reloadElders();
+              }}
+            />
+            <button className="btn ghost block" onClick={logout}>
+              {t("logOut")}
+            </button>
+          </div>
+        </main>
+      </AppContext.Provider>
+    );
+  }
+
+  const Page = PAGES[route].page;
+  const switcher = (
+    <label className="switcher">
+      <span className="visually-hidden">{t("caringFor")}</span>
+      <span className="avatar" aria-hidden="true">
+        {elder.name.slice(0, 1)}
+      </span>
+      <select value={elder.id} onChange={(e) => selectElder(Number(e.target.value))}>
+        {elders.map((e) => (
+          <option key={e.id} value={e.id}>
+            {e.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+  const navLinks = (className) =>
+    Object.entries(PAGES).map(([name, { icon }]) => (
+      <a key={name} href={`#/${name}`} className={className} aria-current={route === name ? "page" : undefined}>
+        <Icon name={icon} />
+        <span>{t(`nav_${name}`)}</span>
+      </a>
+    ));
+
+  return (
+    <AppContext.Provider value={context}>
+      <a href="#main" className="skip" onClick={(e) => (e.preventDefault(), document.getElementById("main").focus())}>
+        {t("skip")}
+      </a>
+      <div className="shell">
+        <aside className="sidebar">
+          <Brand />
+          <span className="eyebrow">{t("caringFor")}</span>
+          {switcher}
+          <nav aria-label={t("menu")}>{navLinks("nav-link")}</nav>
+        </aside>
+        <div className="content">
+          <header className="topbar">
+            <Brand />
+            {switcher}
+          </header>
+          <main id="main" tabIndex="-1">
+            <Page key={`${route}-${elder.id}`} />
+          </main>
+        </div>
+        <nav className="tabbar" aria-label={t("menu")}>
+          {navLinks("tab")}
+        </nav>
+      </div>
+    </AppContext.Provider>
   );
 }

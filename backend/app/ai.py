@@ -153,6 +153,12 @@ def delete_document(elder_id: int, doc_id: str) -> None:
     collection(elder_id).delete(where={"doc_id": doc_id})
 
 
+def delete_all_documents(elder_id: int) -> None:
+    """When an elder is deleted, their documents go too."""
+    collection(elder_id)  # make sure the client is open
+    client.delete_collection(f"elder_{elder_id}")
+
+
 DOSAGE_QUESTION = re.compile(
     r"\b(dose|doses|dosage|how (many|much)|increase|decrease|reduce|double|skip|"
     r"stop taking|overdose|extra (tablet|pill)|mg|"
@@ -165,7 +171,8 @@ QA_PROMPT = """You help a caregiver understand an elderly person's medical docum
 Answer using ONLY the numbered sources below and cite them like [1].
 If the sources don't answer the question, say you couldn't find it.
 Never give dosage advice (how much to take, changing, skipping or stopping a medicine):
-say to ask the doctor or pharmacist instead. Keep the answer short and simple.
+say to ask the doctor or pharmacist instead. Keep the answer short and simple,
+in plain text without markdown.
 
 Sources:
 {sources}"""

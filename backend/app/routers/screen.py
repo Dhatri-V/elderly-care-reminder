@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import Appointment, DoseEvent, Elder
+from app.models import Appointment, DoseEvent, Elder, SosAlert
 from app.notify import alert_caregivers
 from app.schemas import DoseOut, NextDose, Screen
 from app.services import next_dose, snooze_dose, take_dose
@@ -70,5 +70,7 @@ def snooze(
 
 @router.post("/sos")
 def sos(elder: Elder = Depends(screen_elder), db: Session = Depends(get_db)):
+    db.add(SosAlert(elder_id=elder.id))
+    db.commit()
     alert_caregivers(db, elder.id, f"SOS! {elder.name} pressed the emergency button.")
     return {"ok": True}

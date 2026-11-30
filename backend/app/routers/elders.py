@@ -3,10 +3,11 @@ import secrets
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
+from app import ai
 from app.db import get_db
 from app.deps import check_access, current_user
-from app.models import CaregiverElder, Elder, User
-from app.schemas import ElderIn, ElderOut
+from app.models import CaregiverElder, Elder, SosAlert, User
+from app.schemas import ElderIn, ElderOut, SosOut
 
 router = APIRouter(prefix="/elders", tags=["elders"])
 
@@ -52,6 +53,7 @@ def update_elder(
 def delete_elder(elder_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
     db.delete(check_access(db, user, elder_id))
     db.commit()
+    ai.delete_all_documents(elder_id)
 
 
 @router.post("/{elder_id}/screen-token", response_model=ElderOut)
@@ -63,3 +65,16 @@ def new_screen_token(
     elder.screen_token = secrets.token_urlsafe(24)
     db.commit()
     return elder
+
+
+@router.get("/{elder_id}/sos", response_model=list[SosOut])
+def list_sos(elder_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """The last 20 SOS presses, newest first."""
+    check_access(db, user, elder_id)
+    return (
+        db.query(SosAlert)
+        .filter_by(elder_id=elder_id)
+        .order_by(SosAlert.created_at.desc())
+        .limit(20)
+        .all()
+    )

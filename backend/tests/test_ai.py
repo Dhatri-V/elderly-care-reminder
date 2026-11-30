@@ -256,3 +256,11 @@ def test_summary_still_shows_numbers_when_ai_is_down(
     data = client.get(f"/elders/{elder_id}/summary/weekly", headers=auth).json()
     assert data["stats"][0]["total"] == 2
     assert data["summary"] == "AI is not available right now. Please try again later."
+
+
+def test_deleting_an_elder_deletes_their_documents(client, auth, elder_with_medicine):
+    elder_id, _ = elder_with_medicine
+    body = {"title": "Note", "text": "Walk every morning."}
+    client.post(f"/elders/{elder_id}/documents", json=body, headers=auth)
+    assert client.delete(f"/elders/{elder_id}", headers=auth).status_code == 204
+    assert ai.list_documents(elder_id) == []

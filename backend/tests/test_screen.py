@@ -56,12 +56,17 @@ def test_screen_cannot_touch_other_elders_doses(client, auth, login, screen):
     assert client.post(f"/screen/doses/{dose_id}/take", headers=screen).status_code == 404
 
 
-def test_sos_alerts_caregivers(client, auth, screen, monkeypatch):
+def test_sos_alerts_caregivers(client, auth, screen, monkeypatch, elder_with_medicine):
     sent = []
     monkeypatch.setattr(notify, "send_telegram", lambda chat_id, text: sent.append(text))
     client.put("/auth/me/telegram", json={"chat_id": "1"}, headers=auth)
     assert client.post("/screen/sos", headers=screen).json() == {"ok": True}
     assert sent == ["SOS! Ajji pressed the emergency button."]
+
+    # Kept so the caregiver app can show it.
+    elder_id, _ = elder_with_medicine
+    alerts = client.get(f"/elders/{elder_id}/sos", headers=auth).json()
+    assert len(alerts) == 1 and "created_at" in alerts[0]
 
 
 def test_appointments(client, auth, login, screen, elder_with_medicine):

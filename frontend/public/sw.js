@@ -1,10 +1,17 @@
 // Minimal service worker: caches the app shell so the screen opens without network.
 // API calls always go to the network.
-const CACHE = "medicine-reminder-v1";
+const CACHE = "medicine-reminder-v2";
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(["/", "/index.html"])));
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(["/", "/index.html", "/icon.svg", "/icon-192.png", "/manifest.webmanifest"])));
   self.skipWaiting();
+});
+
+// Drop caches from older versions.
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))),
+  );
 });
 
 self.addEventListener("fetch", (event) => {

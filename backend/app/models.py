@@ -1,7 +1,17 @@
 import secrets
 from datetime import date, datetime, time
 
-from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, String, Time, UniqueConstraint
+from sqlalchemy import (
+    Boolean,
+    Date,
+    DateTime,
+    Float,
+    ForeignKey,
+    String,
+    Text,
+    Time,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base, utcnow
@@ -21,6 +31,8 @@ class User(Base):
 
 class Elder(Base):
     __tablename__ = "elders"
+    # Never reuse a deleted elder's id (their documents are stored by id).
+    __table_args__ = {"sqlite_autoincrement": True}
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(255))
@@ -53,7 +65,7 @@ class Medicine(Base):
     elder_id: Mapped[int] = mapped_column(ForeignKey("elders.id", ondelete="CASCADE"))
     name: Mapped[str] = mapped_column(String(255))
     strength: Mapped[str | None] = mapped_column(String(64))
-    photo_url: Mapped[str | None] = mapped_column(String(1024))
+    photo_url: Mapped[str | None] = mapped_column(Text)  # a link or a small data: image
     food_timing: Mapped[str] = mapped_column(String(10), default="any")  # before/after/with/any
     stock_count: Mapped[float] = mapped_column(Float, default=0)
     refill_threshold: Mapped[float] = mapped_column(Float, default=0)
@@ -111,3 +123,13 @@ class Appointment(Base):
     doctor: Mapped[str | None] = mapped_column(String(255))
     location: Mapped[str | None] = mapped_column(String(255))
     starts_at: Mapped[datetime] = mapped_column(DateTime)  # elder's local time
+
+
+class SosAlert(Base):
+    """Each press of the elder's SOS button, so caregivers can see it in the app."""
+
+    __tablename__ = "sos_alerts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    elder_id: Mapped[int] = mapped_column(ForeignKey("elders.id", ondelete="CASCADE"))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
