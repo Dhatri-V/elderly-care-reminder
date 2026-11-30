@@ -69,7 +69,7 @@ Set `GEMINI_API_KEY` (free at https://aistudio.google.com/apikey). Models are tr
 
 The first time documents are added, ChromaDB downloads its small local embedding model. Tests never call a real AI service.
 
-No database migrations yet: after pulling new model changes, delete `elderly_care.db` so tables are recreated.
+No database migrations yet: after pulling new model changes, delete `elderly_care.db` and `chroma_data/` so both are recreated together.
 
 ### Adherence analytics
 
@@ -93,5 +93,16 @@ npm test
 npm run build   # production build in dist/
 ```
 
-- **Caregivers** open the app, log in, add elders, medicines, schedules and appointments.
-- **Elders** use the "Elder screen link" from the caregiver page (`/#/screen/<token>`): one big screen with the tablet photo, name, dose, food timing, a huge **I TOOK IT** button, **Remind me later** and **SOS**. Reminders are spoken in Kannada, Hindi or English, and shown as a phone notification once the caregiver taps **🔔 Turn on alerts** on the elder screen (works while the app is open or in the background). If the phone has no voice for the elder's language, the reminder is spoken in English. Medicine and elder names typed in Kannada or Hindi script sound best.
+The app works on phones and desktops (sidebar on desktop, bottom tabs on phones), in light and dark mode, and in English, Hindi or Kannada (Settings → App language). It can be installed to the home screen and opens without network.
+
+**Caregivers** sign up, add the people they care for, and switch between them at the top:
+
+- **Today**: today's doses (taken / due / missed, with "Mark taken"), adherence over 7 days, medicines that need a refill, upcoming visits, and SOS alerts from the last day.
+- **Medicines**: each medicine with a tablet photo, food timing, stock and schedules. Doses are typed as morning-afternoon-night (`1-0-1`, `½-0-1`) with a live preview. "Daily plan" shows what to take in the morning, afternoon and night.
+- **Visits**: upcoming and past doctor visits.
+- **Assistant**: scan a prescription (check every line before saving), ask questions about the elder's documents (answers cite their sources, no dose advice), and a weekly report.
+- **Settings**: people, the elder screen link, Telegram alerts, app language, log out.
+
+**Elders** use the screen link from Settings (`/#/screen/<token>`), opened once on their phone and added to the home screen. It shows one big card with the tablet photo, name, dose and food timing, a huge **I TOOK IT** button, **Remind me later**, and an **SOS** button that is always on screen. Reminders are spoken in Kannada, Hindi or English and shown as a phone notification (the first tap on the screen asks for permission). If the phone has no voice for the elder's language, the reminder is spoken in English. Medicine and elder names typed in Kannada or Hindi script sound best.
+
+Screenshots are in [`docs/screenshots`](docs/screenshots).

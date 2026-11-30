@@ -19,6 +19,7 @@ class UserOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int
     email: str
+    telegram_chat_id: str | None = None
 
 
 class TelegramIn(BaseModel):
@@ -54,7 +55,7 @@ class ElderOut(ElderIn):
 class MedicineIn(BaseModel):
     name: str = Field(min_length=1)
     strength: str | None = None
-    photo_url: str | None = None
+    photo_url: str | None = Field(None, max_length=300_000)  # link or small data: image
     food_timing: FoodTiming = "any"
     stock_count: float = Field(0, ge=0)
     refill_threshold: float = Field(0, ge=0)
@@ -182,3 +183,9 @@ class DocumentIn(BaseModel):
 
 class AskIn(BaseModel):
     question: str = Field(min_length=1, max_length=1000)
+
+
+class SosOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    created_at: datetime
