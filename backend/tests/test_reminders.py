@@ -1,11 +1,11 @@
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
 
 from app import notify
 from app.db import utcnow
-from app.models import DoseEvent
-from app.services import mark_missed
+from app.models import Appointment, DoseEvent
+from app.services import mark_missed, send_appointment_reminders
 
 
 @pytest.fixture
@@ -69,6 +69,59 @@ def test_refill_alert_sent_once(client, auth, db, doses, sent):
     client.put(f"/medicines/{medicine_id}", json={**medicine, "stock_count": 30}, headers=auth)
     assert client.get(f"/medicines/{medicine_id}", headers=auth).json()["stock_count"] == 30
     assert doses[0].medicine.refill_alert_sent is False
+
+
+def test_appointment_reminders_are_sent_once_at_the_right_local_times(
+    client, auth, db, elder_with_medicine, sent
+):
+    elder_id, _ = elder_with_medicine
+    client.put("/auth/me/telegram", json={"chat_id": "12345"}, headers=auth)
+    appointment = Appointment(
+        elder_id=elder_id,
+        title="Eye checkup",
+        starts_at=datetime(2026, 3, 2, 10, 0),
+    )
+    db.add(appointment)
+    db.commit()
+
+    # 19:01 on the day before in Asia/Kolkata.
+    assert send_appointment_reminders(db, datetime(2026, 3, 1, 13, 31)) == 1
+    assert send_appointment_reminders(db, datetime(2026, 3, 1, 13, 32)) == 0
+    assert appointment.day_before_reminder_sent is True
+
+    # 08:00 on the appointment day in Asia/Kolkata.
+    assert send_appointment_reminders(db, datetime(2026, 3, 2, 2, 30)) == 1
+    assert send_appointment_reminders(db, datetime(2026, 3, 2, 2, 31)) == 0
+    assert appointment.two_hour_reminder_sent is True
+    assert sent == [
+        "Appointment reminder: Ajji has Eye checkup tomorrow at 10:00.",
+        "Appointment reminder: Ajji has Eye checkup in 2 hours at 10:00.",
+    ]
+
+
+def test_rescheduling_an_appointment_resets_its_reminder_markers(
+    client, auth, db, elder_with_medicine
+):
+    elder_id, _ = elder_with_medicine
+    appointment = Appointment(
+        elder_id=elder_id,
+        title="Eye checkup",
+        starts_at=datetime(2026, 3, 2, 10, 0),
+        day_before_reminder_sent=True,
+        two_hour_reminder_sent=True,
+    )
+    db.add(appointment)
+    db.commit()
+
+    response = client.put(
+        f"/appointments/{appointment.id}",
+        json={"title": "Eye checkup", "starts_at": "2026-03-03T10:00"},
+        headers=auth,
+    )
+
+    assert response.status_code == 200
+    assert appointment.day_before_reminder_sent is False
+    assert appointment.two_hour_reminder_sent is False
 
 
 def _ist(utc_time):

@@ -47,6 +47,9 @@ def update_appointment(
     db: Session = Depends(get_db),
 ):
     appointment = get_appointment(db, user, appointment_id)
+    if body.starts_at != appointment.starts_at:
+        appointment.day_before_reminder_sent = False
+        appointment.two_hour_reminder_sent = False
     for key, value in body.model_dump().items():
         setattr(appointment, key, value)
     db.commit()

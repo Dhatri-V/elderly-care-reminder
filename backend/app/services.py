@@ -1,11 +1,11 @@
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.db import utcnow
-from app.models import DoseEvent, Elder, Medicine, Schedule
+from app.models import Appointment, DoseEvent, Elder, Medicine, Schedule
 from app.notify import alert_caregivers
 from app.pattern import parse_pattern
 
@@ -96,6 +96,51 @@ def mark_missed(db: Session) -> int:
         )
     db.commit()
     return len(overdue)
+
+
+def send_appointment_reminders(db: Session, now: datetime | None = None) -> int:
+    """Send each appointment's evening-before and two-hour reminder once."""
+    now = now or utcnow()
+    sent = 0
+    for appointment, elder in db.query(Appointment, Elder).join(Elder).all():
+        local_now = (
+            now.replace(tzinfo=UTC).astimezone(ZoneInfo(elder.timezone)).replace(tzinfo=None)
+        )
+        start = appointment.starts_at
+        time_text = start.strftime("%H:%M")
+
+        if (
+            not appointment.day_before_reminder_sent
+            and local_now.date() == (start - timedelta(days=1)).date()
+            and local_now.time() >= time(19)
+        ):
+            appointment.day_before_reminder_sent = True
+            alert_caregivers(
+                db,
+                elder.id,
+                (
+                    f"Appointment reminder: {elder.name} has {appointment.title} tomorrow "
+                    f"at {time_text}."
+                ),
+            )
+            sent += 1
+
+        if (
+            not appointment.two_hour_reminder_sent
+            and start - timedelta(hours=2) <= local_now < start
+        ):
+            appointment.two_hour_reminder_sent = True
+            alert_caregivers(
+                db,
+                elder.id,
+                (
+                    f"Appointment reminder: {elder.name} has {appointment.title} in 2 hours "
+                    f"at {time_text}."
+                ),
+            )
+            sent += 1
+    db.commit()
+    return sent
 
 
 def next_dose(db: Session, elder: Elder) -> DoseEvent | None:
