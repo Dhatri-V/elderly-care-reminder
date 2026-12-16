@@ -48,6 +48,11 @@ function askForNotificationsOnFirstTap() {
   window.addEventListener("pointerdown", () => Notification.requestPermission(), { once: true });
 }
 
+function base64UrlToBytes(value) {
+  const padded = `${value}${"=".repeat((4 - (value.length % 4)) % 4)}`.replace(/-/g, "+").replace(/_/g, "/");
+  return Uint8Array.from(atob(padded), (char) => char.charCodeAt(0));
+}
+
 const timeText = (date, lang) =>
   date.toLocaleTimeString(VOICE_LANG[lang], { hour: "numeric", minute: "2-digit" });
 
@@ -75,6 +80,20 @@ export default function ElderScreen({ screenToken, onDisconnected }) {
     askForNotificationsOnFirstTap();
     const timer = setInterval(load, 30_000);
     return () => clearInterval(timer);
+  }, [screenToken]);
+
+  useEffect(() => {
+    async function subscribe() {
+      if (!("PushManager" in window) || Notification.permission !== "granted") return;
+      const registration = await navigator.serviceWorker?.ready;
+      const { public_key } = await api("/screen/vapid-public-key");
+      if (!registration || !public_key) return;
+      const subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: base64UrlToBytes(public_key) });
+      const json = subscription.toJSON();
+      await api("/screen/push-subscription", { method: "POST", screenToken, body: { endpoint: json.endpoint, p256dh: json.keys.p256dh, auth: json.keys.auth } });
+    }
+    window.addEventListener("pointerdown", subscribe, { once: true });
+    return () => window.removeEventListener("pointerdown", subscribe);
   }, [screenToken]);
 
   const dose = screen?.next_dose;

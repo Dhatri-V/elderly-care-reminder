@@ -5,8 +5,8 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.db import utcnow
-from app.models import DoseEvent, Elder, Medicine, Schedule
-from app.notify import alert_caregivers
+from app.models import DoseEvent, Elder, Medicine, PushSubscription, Schedule
+from app.notify import alert_caregivers, send_push
 from app.pattern import parse_pattern
 
 
@@ -96,6 +96,22 @@ def mark_missed(db: Session) -> int:
         )
     db.commit()
     return len(overdue)
+
+
+def send_due_pushes(db: Session) -> int:
+    doses = (
+        db.query(DoseEvent)
+        .filter(
+            DoseEvent.status == "pending", DoseEvent.scheduled_at <= utcnow(), ~DoseEvent.push_sent
+        )
+        .all()
+    )
+    for dose in doses:
+        for subscription in db.query(PushSubscription).filter_by(elder_id=dose.elder_id):
+            send_push(subscription, dose.medicine.name, f"Time to take {dose.quantity:g} tablet(s)")
+        dose.push_sent = True
+    db.commit()
+    return len(doses)
 
 
 def next_dose(db: Session, elder: Elder) -> DoseEvent | None:

@@ -203,3 +203,9 @@ class PairIn(BaseModel):
 class PairOut(BaseModel):
     screen_token: str
     elder_name: str
+
+
+class PushSubscriptionIn(BaseModel):
+    endpoint: str
+    p256dh: str
+    auth: str

@@ -28,6 +28,11 @@ self.addEventListener("fetch", (event) => {
   );
 });
 
+self.addEventListener("push", (event) => {
+  const data = event.data?.json() ?? {};
+  event.waitUntil(self.registration.showNotification(data.title ?? "Medicine reminder", { body: data.body, icon: "/icon-192.png", data: { url: data.url ?? "/" } }));
+});
+
 // Tapping a reminder notification opens the elder screen.
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
