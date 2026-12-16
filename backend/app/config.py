@@ -1,4 +1,7 @@
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+DEFAULT_JWT_SECRET_KEY = "dev-only-secret-change-me-in-production"
 
 
 class Settings(BaseSettings):
@@ -6,9 +9,11 @@ class Settings(BaseSettings):
 
     # For MySQL: mysql+pymysql://user:password@host:3306/dbname
     database_url: str = "sqlite:///./elderly_care.db"
-    jwt_secret_key: str = "dev-only-secret-change-me-in-production"
+    env: str = "development"
+    jwt_secret_key: str = DEFAULT_JWT_SECRET_KEY
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 60 * 24
+    allowed_origins: str = "http://localhost:5173"
 
     telegram_bot_token: str = ""  # alerts are skipped when empty
     missed_after_minutes: int = 30
@@ -25,6 +30,20 @@ class Settings(BaseSettings):
     gemini_api_key: str = ""
     openrouter_api_key: str = ""
     chroma_dir: str = "chroma_data"
+
+    @model_validator(mode="after")
+    def require_secure_production_secret(self):
+        if self.env.lower() == "production" and (
+            self.jwt_secret_key == DEFAULT_JWT_SECRET_KEY or len(self.jwt_secret_key) < 32
+        ):
+            raise ValueError(
+                "JWT_SECRET_KEY must be non-default and at least 32 characters when ENV=production"
+            )
+        return self
+
+    @property
+    def cors_origins(self) -> list[str]:
+        return [origin.strip() for origin in self.allowed_origins.split(",") if origin.strip()]
 
 
 settings = Settings()
