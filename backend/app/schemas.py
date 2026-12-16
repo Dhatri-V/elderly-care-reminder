@@ -15,6 +15,20 @@ class Login(BaseModel):
     password: str = Field(min_length=8, max_length=72)  # bcrypt limit is 72 bytes
 
 
+class PasswordChangeIn(BaseModel):
+    current_password: str = Field(min_length=8, max_length=72)
+    new_password: str = Field(min_length=8, max_length=72)
+
+
+class ForgotPasswordIn(BaseModel):
+    email: str = Field(pattern=r"^\S+@\S+\.\S+$")
+
+
+class ResetPasswordIn(BaseModel):
+    token: str = Field(min_length=20, max_length=128)
+    new_password: str = Field(min_length=8, max_length=72)
+
+
 class UserOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int
