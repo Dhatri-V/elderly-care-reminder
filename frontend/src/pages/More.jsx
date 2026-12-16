@@ -130,12 +130,24 @@ function ConnectPhone() {
 }
 
 function People() {
-  const { call, elders, reloadElders } = useApp();
+  const { call, elder, elders, reloadElders } = useApp();
   const t = useT();
   const toast = useToast();
   const confirm = useConfirm();
   const [submit] = useSubmit();
   const [editing, setEditing] = useState(null);
+  const [invite, setInvite] = useState(null);
+  const caregivers = useLoad(() => elder ? call(`/elders/${elder.id}/caregivers`) : Promise.resolve([]), [call, elder?.id]);
+
+  async function inviteFamily() {
+    const created = await call(`/elders/${elder.id}/invites`, { method: "POST" });
+    setInvite(created.code);
+  }
+
+  async function removeCaregiver(userId) {
+    await call(`/elders/${elder.id}/caregivers/${userId}`, { method: "DELETE" });
+    caregivers.reload();
+  }
 
   async function remove(elder) {
     const ok = await confirm({ title: t("deletePersonQ", { name: elder.name }), body: t("deletePersonBody") });
@@ -161,6 +173,15 @@ function People() {
           <Icon name="plus" /> {t("addPerson")}
         </button>
       </div>
+      {elder && <section className="card">
+        <h2>{t("caregivers")}</h2>
+        <button className="btn" onClick={inviteFamily}>{t("inviteFamily")}</button>
+        {invite && <p className="banner ok">{t("inviteCode")}: <strong>{invite}</strong></p>}
+        {caregivers.data?.map((caregiver) => <div className="list-row" key={caregiver.id}>
+          <span className="grow">{caregiver.email}</span>
+          {caregivers.data.length > 1 && <button className="btn ghost small" onClick={() => removeCaregiver(caregiver.id)}>{t("remove")}</button>}
+        </div>)}
+      </section>}
       <ul className="list card">
         {elders.map((e) => (
           <li key={e.id} className="list-row">

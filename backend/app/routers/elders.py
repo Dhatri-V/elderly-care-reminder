@@ -1,16 +1,25 @@
 import secrets
 from datetime import timedelta
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app import ai
 from app.db import get_db, utcnow
 from app.deps import check_access, current_user
-from app.models import CaregiverElder, Elder, PairCode, SosAlert, User
-from app.schemas import ElderIn, ElderOut, PairCodeOut, SosOut
+from app.models import CaregiverElder, CaregiverInvite, Elder, PairCode, SosAlert, User
+from app.schemas import (
+    CaregiverOut,
+    ElderIn,
+    ElderOut,
+    InviteAcceptIn,
+    InviteOut,
+    PairCodeOut,
+    SosOut,
+)
 
 router = APIRouter(prefix="/elders", tags=["elders"])
+invites_router = APIRouter(prefix="/invites", tags=["caregiver invites"])
 
 
 @router.post("", response_model=ElderOut, status_code=201)
@@ -96,3 +105,54 @@ def new_pair_code(elder_id: int, user: User = Depends(current_user), db: Session
     db.add(pair)
     db.commit()
     return pair
+
+
+@router.post("/{elder_id}/invites", response_model=InviteOut)
+def create_invite(elder_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    check_access(db, user, elder_id)
+    db.query(CaregiverInvite).filter(
+        (CaregiverInvite.elder_id == elder_id) | (CaregiverInvite.expires_at < utcnow())
+    ).delete()
+    code = secrets.token_urlsafe(12)
+    invite = CaregiverInvite(
+        code=code, elder_id=elder_id, expires_at=utcnow() + timedelta(hours=24)
+    )
+    db.add(invite)
+    db.commit()
+    return invite
+
+
+@invites_router.post("/accept", status_code=204)
+def accept_invite(
+    body: InviteAcceptIn, user: User = Depends(current_user), db: Session = Depends(get_db)
+):
+    invite = db.get(CaregiverInvite, body.code)
+    if invite is None or invite.expires_at < utcnow():
+        raise HTTPException(404, "This invite is invalid or has expired")
+    if not db.query(CaregiverElder).filter_by(user_id=user.id, elder_id=invite.elder_id).first():
+        db.add(CaregiverElder(user_id=user.id, elder_id=invite.elder_id))
+    db.delete(invite)
+    db.commit()
+
+
+@router.get("/{elder_id}/caregivers", response_model=list[CaregiverOut])
+def list_caregivers(
+    elder_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)
+):
+    check_access(db, user, elder_id)
+    return db.query(User).join(CaregiverElder).filter(CaregiverElder.elder_id == elder_id).all()
+
+
+@router.delete("/{elder_id}/caregivers/{user_id}", status_code=204)
+def remove_caregiver(
+    elder_id: int, user_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)
+):
+    check_access(db, user, elder_id)
+    links = db.query(CaregiverElder).filter_by(elder_id=elder_id)
+    if links.count() <= 1:
+        raise HTTPException(409, "An elder must have at least one caregiver")
+    link = links.filter_by(user_id=user_id).first()
+    if link is None:
+        raise HTTPException(404, "Caregiver not found")
+    db.delete(link)
+    db.commit()

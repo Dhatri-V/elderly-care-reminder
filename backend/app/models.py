@@ -58,6 +58,14 @@ class CaregiverElder(Base):
     elder_id: Mapped[int] = mapped_column(ForeignKey("elders.id", ondelete="CASCADE"))
 
 
+class CaregiverInvite(Base):
+    __tablename__ = "caregiver_invites"
+
+    code: Mapped[str] = mapped_column(String(32), primary_key=True)
+    elder_id: Mapped[int] = mapped_column(ForeignKey("elders.id", ondelete="CASCADE"))
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+
+
 class Medicine(Base):
     __tablename__ = "medicines"
 
