@@ -23,3 +23,12 @@ def test_wrong_password(client):
 def test_needs_valid_token(client):
     assert client.get("/auth/me").status_code == 401
     assert client.get("/auth/me", headers={"Authorization": "Bearer junk"}).status_code == 401
+
+
+def test_weekly_summary_setting(client, auth):
+    assert client.get("/auth/me", headers=auth).json()["weekly_summary_enabled"] is True
+    assert (
+        client.put("/auth/me/weekly-summary", json={"enabled": False}, headers=auth).status_code
+        == 204
+    )
+    assert client.get("/auth/me", headers=auth).json()["weekly_summary_enabled"] is False

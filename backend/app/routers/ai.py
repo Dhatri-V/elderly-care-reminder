@@ -1,13 +1,10 @@
-from collections import Counter
-from datetime import timedelta
-
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app import ai
-from app.db import get_db, utcnow
+from app.db import get_db
 from app.deps import check_access, current_user
-from app.models import DoseEvent, Medicine, Schedule, User
+from app.models import Medicine, Schedule, User
 from app.pattern import parse_pattern
 from app.schemas import (
     AskIn,
@@ -17,7 +14,7 @@ from app.schemas import (
     PrescriptionItem,
     ScanIn,
 )
-from app.services import refresh_upcoming
+from app.services import refresh_upcoming, weekly_stats
 
 router = APIRouter(prefix="/elders/{elder_id}", tags=["ai"])
 
@@ -119,20 +116,7 @@ def weekly_summary(
     elder_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)
 ):
     elder = check_access(db, user, elder_id)
-    now = utcnow()
-    doses = (
-        db.query(DoseEvent)
-        .filter(DoseEvent.elder_id == elder_id)
-        .filter(DoseEvent.scheduled_at >= now - timedelta(days=7), DoseEvent.scheduled_at <= now)
-        .all()
-    )
-    counts: dict[str, Counter] = {}
-    for dose in doses:
-        counts.setdefault(dose.medicine.name, Counter())[dose.status] += 1
-    stats = [
-        {"medicine": name, "taken": c["taken"], "missed": c["missed"], "total": c.total()}
-        for name, c in counts.items()
-    ]
+    stats = weekly_stats(db, elder_id)
     if not stats:
         return {"stats": [], "summary": "No doses were due in the last 7 days."}
     try:

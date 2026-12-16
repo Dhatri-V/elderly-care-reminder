@@ -1,11 +1,11 @@
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
 
-from app import notify
+from app import ai, notify
 from app.db import utcnow
-from app.models import DoseEvent
-from app.services import mark_missed
+from app.models import CaregiverElder, DoseEvent, WeeklySummaryDelivery
+from app.services import mark_missed, send_weekly_summaries
 
 
 @pytest.fixture
@@ -69,6 +69,40 @@ def test_refill_alert_sent_once(client, auth, db, doses, sent):
     client.put(f"/medicines/{medicine_id}", json={**medicine, "stock_count": 30}, headers=auth)
     assert client.get(f"/medicines/{medicine_id}", headers=auth).json()["stock_count"] == 30
     assert doses[0].medicine.refill_alert_sent is False
+
+
+def test_weekly_summary_is_sent_once_per_caregiver(client, db, doses, login, sent, monkeypatch):
+    sunday_evening = datetime(2026, 3, 1, 13, 30)  # 19:00 in Asia/Kolkata
+    second_caregiver = login("second@example.com")
+    second_user = client.get("/auth/me", headers=second_caregiver).json()
+    client.put("/auth/me/telegram", json={"chat_id": "67890"}, headers=second_caregiver)
+    db.add(CaregiverElder(user_id=second_user["id"], elder_id=doses[0].elder_id))
+    for index, dose in enumerate(doses):
+        dose.scheduled_at = sunday_evening - timedelta(days=1, hours=index)
+        dose.status = ("taken", "missed")[index]
+    db.commit()
+    monkeypatch.setattr(ai, "weekly_summary", lambda name, stats: f"AI report for {name}")
+
+    assert send_weekly_summaries(db, sunday_evening) == 2
+    assert send_weekly_summaries(db, sunday_evening + timedelta(minutes=1)) == 0
+    assert sent == ["AI report for Ajji", "AI report for Ajji"]
+    assert db.query(WeeklySummaryDelivery).count() == 2
+
+
+def test_weekly_summary_falls_back_to_plain_numbers_when_ai_fails(db, doses, sent, monkeypatch):
+    sunday_evening = datetime(2026, 3, 1, 13, 30)  # 19:00 in Asia/Kolkata
+    for index, dose in enumerate(doses):
+        dose.scheduled_at = sunday_evening - timedelta(days=1, hours=index)
+        dose.status = ("taken", "missed")[index]
+    db.commit()
+
+    def unavailable(name, stats):
+        raise ai.AIError("unavailable")
+
+    monkeypatch.setattr(ai, "weekly_summary", unavailable)
+
+    assert send_weekly_summaries(db, sunday_evening) == 1
+    assert sent == ["Weekly medicine summary for Ajji:\n- Metformin: 1 taken, 1 missed."]
 
 
 def _ist(utc_time):

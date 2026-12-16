@@ -1,12 +1,21 @@
-from datetime import UTC, date, datetime, timedelta
+from collections import Counter
+from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from sqlalchemy.orm import Session
 
+from app import ai, notify
 from app.config import settings
 from app.db import utcnow
-from app.models import DoseEvent, Elder, Medicine, Schedule
-from app.notify import alert_caregivers
+from app.models import (
+    CaregiverElder,
+    DoseEvent,
+    Elder,
+    Medicine,
+    Schedule,
+    User,
+    WeeklySummaryDelivery,
+)
 from app.pattern import parse_pattern
 
 
@@ -88,7 +97,7 @@ def mark_missed(db: Session) -> int:
     )
     for dose in overdue:
         dose.status = "missed"
-        alert_caregivers(
+        notify.alert_caregivers(
             db,
             dose.elder_id,
             f"{dose.elder.name} missed {dose.quantity:g} x {dose.medicine.name} "
@@ -96,6 +105,81 @@ def mark_missed(db: Session) -> int:
         )
     db.commit()
     return len(overdue)
+
+
+def weekly_stats(db: Session, elder_id: int, now: datetime | None = None) -> list[dict]:
+    now = now or utcnow()
+    doses = (
+        db.query(DoseEvent)
+        .filter(DoseEvent.elder_id == elder_id)
+        .filter(DoseEvent.scheduled_at >= now - timedelta(days=7), DoseEvent.scheduled_at <= now)
+        .all()
+    )
+    counts: dict[str, Counter] = {}
+    for dose in doses:
+        counts.setdefault(dose.medicine.name, Counter())[dose.status] += 1
+    return [
+        {"medicine": name, "taken": c["taken"], "missed": c["missed"], "total": c.total()}
+        for name, c in counts.items()
+    ]
+
+
+def plain_weekly_summary(elder: Elder, stats: list[dict]) -> str:
+    if not stats:
+        return f"Weekly medicine summary for {elder.name}: no doses were due in the last 7 days."
+    lines = [f"Weekly medicine summary for {elder.name}:"]
+    lines.extend(f"- {s['medicine']}: {s['taken']} taken, {s['missed']} missed." for s in stats)
+    return "\n".join(lines)
+
+
+def send_weekly_summaries(db: Session, now: datetime | None = None) -> int:
+    """Send each opted-in caregiver one Sunday-evening report per elder."""
+    now = now or utcnow()
+    sent = 0
+    for elder in db.query(Elder).all():
+        local_now = (
+            now.replace(tzinfo=UTC).astimezone(ZoneInfo(elder.timezone)).replace(tzinfo=None)
+        )
+        if local_now.weekday() != 6 or local_now.time() < time(19):
+            continue
+        week_start = local_now.date() - timedelta(days=6)
+        caregivers = (
+            db.query(User)
+            .join(CaregiverElder, CaregiverElder.user_id == User.id)
+            .filter(
+                CaregiverElder.elder_id == elder.id,
+                User.weekly_summary_enabled.is_(True),
+                User.telegram_chat_id.is_not(None),
+            )
+            .all()
+        )
+        if not caregivers:
+            continue
+        stats = weekly_stats(db, elder.id, now)
+        try:
+            summary = (
+                ai.weekly_summary(elder.name, stats)
+                if stats
+                else plain_weekly_summary(elder, stats)
+            )
+        except (ai.AIError, TimeoutError):
+            summary = plain_weekly_summary(elder, stats)
+        for caregiver in caregivers:
+            already_sent = (
+                db.query(WeeklySummaryDelivery)
+                .filter_by(user_id=caregiver.id, elder_id=elder.id, week_start=week_start)
+                .first()
+            )
+            if already_sent is None:
+                notify.send_telegram(caregiver.telegram_chat_id, summary)
+                db.add(
+                    WeeklySummaryDelivery(
+                        user_id=caregiver.id, elder_id=elder.id, week_start=week_start
+                    )
+                )
+                sent += 1
+    db.commit()
+    return sent
 
 
 def next_dose(db: Session, elder: Elder) -> DoseEvent | None:
@@ -120,7 +204,7 @@ def take_dose(db: Session, dose: DoseEvent) -> None:
     medicine.stock_count = max(0, medicine.stock_count - dose.quantity)
     if medicine.stock_count <= medicine.refill_threshold and not medicine.refill_alert_sent:
         medicine.refill_alert_sent = True
-        alert_caregivers(
+        notify.alert_caregivers(
             db,
             dose.elder_id,
             f"Refill needed: {medicine.name} for {dose.elder.name}, {medicine.stock_count:g} left.",

@@ -290,18 +290,35 @@ function Alerts() {
     }
   }
 
+  async function setWeeklySummary(enabled) {
+    if (await submit(() => call("/auth/me/weekly-summary", { method: "PUT", body: { enabled } }))) {
+      me.reload();
+    }
+  }
+
   return (
     <>
       <h1>{t("more_alerts")}</h1>
       <p className="muted">{t("alertsHint")}</p>
       <Loaded result={me}>
-        {(user) =>
-          user.telegram_chat_id && (
-            <p className="banner ok">
-              <Icon name="check" /> {t("alertsConnected")}
-            </p>
-          )
-        }
+        {(user) => (
+          <>
+            {user.telegram_chat_id && (
+              <p className="banner ok">
+                <Icon name="check" /> {t("alertsConnected")}
+              </p>
+            )}
+            <label className="check-row">
+              <input
+                type="checkbox"
+                checked={user.weekly_summary_enabled}
+                disabled={busy}
+                onChange={(e) => setWeeklySummary(e.target.checked)}
+              />
+              Send me a weekly medicine summary on Telegram
+            </label>
+          </>
+        )}
       </Loaded>
       <ol className="steps-big">
         <li>{t("tgStep1")}</li>

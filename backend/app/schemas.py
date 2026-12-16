@@ -20,10 +20,15 @@ class UserOut(BaseModel):
     id: int
     email: str
     telegram_chat_id: str | None = None
+    weekly_summary_enabled: bool = True
 
 
 class TelegramIn(BaseModel):
     chat_id: str = Field(min_length=1, max_length=64)
+
+
+class WeeklySummarySettings(BaseModel):
+    enabled: bool
 
 
 class Token(BaseModel):
