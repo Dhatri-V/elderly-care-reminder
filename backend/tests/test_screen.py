@@ -121,3 +121,20 @@ def test_pair_code_is_private_and_guessing_is_limited(client, login, elder_with_
     statuses = [client.post("/screen/pair", json={"code": "000000"}).status_code for _ in range(11)]
     assert statuses[:10] == [404] * 10
     assert statuses[10] == 429
+
+
+def test_cors_allows_only_configured_origin(client):
+    allowed = client.options(
+        "/auth/login",
+        headers={
+            "Origin": "http://localhost:5173",
+            "Access-Control-Request-Method": "POST",
+        },
+    )
+    assert allowed.headers["access-control-allow-origin"] == "http://localhost:5173"
+
+    denied = client.options(
+        "/auth/login",
+        headers={"Origin": "https://untrusted.example", "Access-Control-Request-Method": "POST"},
+    )
+    assert "access-control-allow-origin" not in denied.headers
