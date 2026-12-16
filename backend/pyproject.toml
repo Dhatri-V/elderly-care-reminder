@@ -18,7 +18,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.6"]
+dev = ["pytest>=8", "ruff>=0.6", "pandas>=2.2", "streamlit>=1.40"]
 analytics = ["streamlit>=1.40"]
 
 [build-system]

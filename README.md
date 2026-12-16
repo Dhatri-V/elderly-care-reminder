@@ -1,5 +1,7 @@
 # Elderly Care & Medicine Reminder
 
+[![CI](https://github.com/Dhatri-V/elderly-care-reminder/actions/workflows/ci.yml/badge.svg)](https://github.com/Dhatri-V/elderly-care-reminder/actions/workflows/ci.yml)
+
 Caregivers set up medicines, schedules and appointments; the elder sees one simple screen that speaks each reminder.
 
 ## Run the whole app
