@@ -2,7 +2,7 @@
 
 import time
 from collections import defaultdict
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
@@ -28,7 +28,7 @@ def elder_dose(db: Session, elder: Elder, dose_id: int) -> DoseEvent:
     dose = db.get(DoseEvent, dose_id)
     if dose is None or dose.elder_id != elder.id:
         raise HTTPException(404, "Dose not found")
-    if dose.status == "taken":
+    if dose.status in {"taken", "taken_late"}:
         raise HTTPException(409, "Dose already taken")
     return dose
 
@@ -52,9 +52,18 @@ def get_screen(elder: Elder = Depends(screen_elder), db: Session = Depends(get_d
 
 
 @router.post("/doses/{dose_id}/take", response_model=DoseOut)
-def take(dose_id: int, elder: Elder = Depends(screen_elder), db: Session = Depends(get_db)):
+def take(
+    dose_id: int,
+    taken_at: datetime | None = None,
+    elder: Elder = Depends(screen_elder),
+    db: Session = Depends(get_db),
+):
     dose = elder_dose(db, elder, dose_id)
-    take_dose(db, dose)
+    if taken_at is not None:
+        taken_at = taken_at.replace(tzinfo=None)
+        if taken_at > utcnow() or taken_at < dose.scheduled_at - timedelta(hours=2):
+            raise HTTPException(422, "taken_at is outside the allowed range")
+    take_dose(db, dose, taken_at)
     return dose
 
 

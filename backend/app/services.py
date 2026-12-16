@@ -113,9 +113,9 @@ def next_dose(db: Session, elder: Elder) -> DoseEvent | None:
     )
 
 
-def take_dose(db: Session, dose: DoseEvent) -> None:
-    dose.status = "taken"
-    dose.taken_at = utcnow()
+def take_dose(db: Session, dose: DoseEvent, taken_at: datetime | None = None) -> None:
+    dose.status = "taken_late" if dose.status == "missed" else "taken"
+    dose.taken_at = taken_at or utcnow()
     medicine = dose.medicine
     medicine.stock_count = max(0, medicine.stock_count - dose.quantity)
     if medicine.stock_count <= medicine.refill_threshold and not medicine.refill_alert_sent:

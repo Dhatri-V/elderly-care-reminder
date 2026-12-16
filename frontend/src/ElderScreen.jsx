@@ -58,6 +58,9 @@ export default function ElderScreen({ screenToken, onDisconnected }) {
   const [offline, setOffline] = useState(false);
   const [sosSent, setSosSent] = useState(false);
   const [done, setDone] = useState(false);
+  const [queued, setQueued] = useState(() =>
+    JSON.parse(localStorage.getItem("queued-dose-takes") || "[]").length > 0,
+  );
   const spokenFor = useRef(null);
 
   async function load() {
@@ -75,6 +78,32 @@ export default function ElderScreen({ screenToken, onDisconnected }) {
     askForNotificationsOnFirstTap();
     const timer = setInterval(load, 30_000);
     return () => clearInterval(timer);
+  }, [screenToken]);
+
+  useEffect(() => {
+    const sync = async () => {
+      const items = JSON.parse(localStorage.getItem("queued-dose-takes") || "[]");
+      const unsent = [];
+      for (const item of items) {
+        try {
+          await api(
+            `/screen/doses/${item.id}/take?taken_at=${encodeURIComponent(item.taken_at)}`,
+            { method: "POST", screenToken },
+          );
+        } catch {
+          unsent.push(item);
+        }
+      }
+      if (unsent.length) {
+        localStorage.setItem("queued-dose-takes", JSON.stringify(unsent));
+      } else {
+        localStorage.removeItem("queued-dose-takes");
+      }
+      setQueued(unsent.length > 0);
+    };
+    window.addEventListener("online", sync);
+    sync().catch(() => {});
+    return () => window.removeEventListener("online", sync);
   }, [screenToken]);
 
   const dose = screen?.next_dose;
@@ -108,6 +137,16 @@ export default function ElderScreen({ screenToken, onDisconnected }) {
       }
       load();
     } catch {
+      if (action === "take") {
+        const items = JSON.parse(localStorage.getItem("queued-dose-takes") || "[]");
+        if (!items.some((item) => item.id === dose.dose_id)) {
+          localStorage.setItem(
+            "queued-dose-takes",
+            JSON.stringify([...items, { id: dose.dose_id, taken_at: new Date().toISOString() }]),
+          );
+        }
+        setQueued(true);
+      }
       setOffline(true);
     }
   }
@@ -185,6 +224,7 @@ export default function ElderScreen({ screenToken, onDisconnected }) {
   return (
     <main className="elder">
       {offline && <p className="elder-offline">{words.offline}</p>}
+      {queued && <p className="elder-offline" role="status">Saved, will send when online.</p>}
       {card}
       <button className={`elder-sos ${sosSent ? "sent" : ""}`} onClick={sos}>
         {sosSent ? `✔ ${words.sosSent}` : words.sos}

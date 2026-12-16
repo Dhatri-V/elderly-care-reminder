@@ -105,7 +105,7 @@ class DoseEvent(Base):
     schedule_id: Mapped[int] = mapped_column(ForeignKey("schedules.id", ondelete="CASCADE"))
     scheduled_at: Mapped[datetime] = mapped_column(DateTime)  # UTC
     quantity: Mapped[float] = mapped_column(Float)
-    # pending / taken / snoozed / missed
+    # pending / taken / taken_late / snoozed / missed
     status: Mapped[str] = mapped_column(String(10), default="pending")
     taken_at: Mapped[datetime | None] = mapped_column(DateTime)
     snooze_until: Mapped[datetime | None] = mapped_column(DateTime)
