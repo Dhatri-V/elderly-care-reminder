@@ -8,10 +8,11 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.db import get_db, utcnow
-from app.models import Appointment, DoseEvent, Elder, PairCode, SosAlert
+from app.models import Appointment, DoseEvent, Elder, PairCode, PushSubscription, SosAlert
 from app.notify import alert_caregivers
-from app.schemas import DoseOut, NextDose, PairIn, PairOut, Screen
+from app.schemas import DoseOut, NextDose, PairIn, PairOut, PushSubscriptionIn, Screen
 from app.services import next_dose, snooze_dose, take_dose
 
 router = APIRouter(prefix="/screen", tags=["elder screen"])
@@ -22,6 +23,27 @@ def screen_elder(x_screen_token: str = Header(), db: Session = Depends(get_db)) 
     if elder is None:
         raise HTTPException(401, "Invalid screen link")
     return elder
+
+
+@router.get("/vapid-public-key")
+def vapid_public_key():
+    return {"public_key": settings.vapid_public_key}
+
+
+@router.post("/push-subscription", status_code=204)
+def save_push_subscription(
+    body: PushSubscriptionIn, elder: Elder = Depends(screen_elder), db: Session = Depends(get_db)
+):
+    subscription = db.query(PushSubscription).filter_by(endpoint=body.endpoint).first()
+    if subscription is None:
+        db.add(PushSubscription(elder_id=elder.id, **body.model_dump()))
+    else:
+        subscription.elder_id, subscription.p256dh, subscription.auth = (
+            elder.id,
+            body.p256dh,
+            body.auth,
+        )
+    db.commit()
 
 
 def elder_dose(db: Session, elder: Elder, dose_id: int) -> DoseEvent:

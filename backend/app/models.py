@@ -109,9 +109,19 @@ class DoseEvent(Base):
     status: Mapped[str] = mapped_column(String(10), default="pending")
     taken_at: Mapped[datetime | None] = mapped_column(DateTime)
     snooze_until: Mapped[datetime | None] = mapped_column(DateTime)
+    push_sent: Mapped[bool] = mapped_column(Boolean, default=False)
 
     medicine: Mapped[Medicine] = relationship()
     elder: Mapped[Elder] = relationship()
+
+
+class PushSubscription(Base):
+    __tablename__ = "push_subscriptions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    elder_id: Mapped[int] = mapped_column(ForeignKey("elders.id", ondelete="CASCADE"))
+    endpoint: Mapped[str] = mapped_column(Text, unique=True)
+    p256dh: Mapped[str] = mapped_column(String(255))
+    auth: Mapped[str] = mapped_column(String(255))
 
 
 class Appointment(Base):
