@@ -32,6 +32,8 @@ const en = {
   firstPersonTitle: "Who do you look after?",
   firstPersonHint: "You can add more people later.",
   appLanguage: "App language",
+  volumeTest: "Reminder volume",
+  playVolumeTest: "Play test sound",
 
   // navigation
   nav_today: "Today",
@@ -252,6 +254,8 @@ const hi = {
   firstPersonTitle: "आप किसकी देखभाल करते हैं?",
   firstPersonHint: "बाद में और लोग जोड़ सकते हैं।",
   appLanguage: "ऐप की भाषा",
+  volumeTest: "रिमाइंडर की आवाज़",
+  playVolumeTest: "टेस्ट ध्वनि चलाएँ",
   nav_today: "आज",
   nav_medicines: "दवाइयाँ",
   nav_more: "और",
@@ -450,6 +454,8 @@ const kn = {
   firstPersonTitle: "ನೀವು ಯಾರನ್ನು ನೋಡಿಕೊಳ್ಳುತ್ತೀರಿ?",
   firstPersonHint: "ನಂತರ ಇನ್ನಷ್ಟು ಜನರನ್ನು ಸೇರಿಸಬಹುದು.",
   appLanguage: "ಆ್ಯಪ್ ಭಾಷೆ",
+  volumeTest: "ನೆನಪಿನ ಧ್ವನಿ",
+  playVolumeTest: "ಪರೀಕ್ಷಾ ಧ್ವನಿ ಪ್ಲೇ ಮಾಡಿ",
   nav_today: "ಇಂದು",
   nav_medicines: "ಔಷಧಿಗಳು",
   nav_more: "ಇನ್ನಷ್ಟು",

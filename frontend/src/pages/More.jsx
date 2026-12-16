@@ -58,6 +58,10 @@ export default function More({ sub }) {
         <h2>{t("appLanguage")}</h2>
         <Segmented name="ui-lang" label={t("appLanguage")} value={lang} onChange={setLang} options={LANGUAGES} />
       </section>
+      <section className="card">
+        <h2>{t("volumeTest")}</h2>
+        <button className="btn" onClick={() => new Audio(`/audio/${lang}-reminder.mp3`).play().catch(() => {})}>{t("playVolumeTest")}</button>
+      </section>
       <button className="btn ghost" onClick={logout}>
         <Icon name="logout" /> {t("logOut")}
       </button>

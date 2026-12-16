@@ -13,19 +13,21 @@ function findVoice(lang) {
 function say(textFor, lang) {
   if (!window.speechSynthesis) return;
   let voice = findVoice(lang);
-  if (!voice) {
-    lang = "en";
-    voice = findVoice("en");
-  }
+  if (!voice) return false;
   const utterance = new SpeechSynthesisUtterance(textFor(lang));
   utterance.lang = VOICE_LANG[lang];
   if (voice) utterance.voice = voice;
   utterance.rate = 0.85;
   window.speechSynthesis.cancel();
   window.speechSynthesis.speak(utterance);
+  return true;
 }
 
-const speak = (name, dose, lang) => say((l) => reminderText(name, dose, l), lang);
+function speak(name, dose, lang) {
+  if (say((l) => reminderText(name, dose, l), lang)) return;
+  const audio = new Audio(`/audio/${lang}-reminder.mp3`);
+  audio.play().catch(() => {});
+}
 
 // Show a phone notification too, so the reminder is seen when the screen is in the background.
 async function notify(name, dose, lang) {
@@ -97,6 +99,16 @@ export default function ElderScreen({ screenToken, onDisconnected }) {
       notify(screen.elder_name, dose, lang);
     }
   }, [due, dose?.dose_id]);
+
+  useEffect(() => {
+    if (!due || !dose || done) return;
+    let repeats = 0;
+    const timer = setInterval(() => {
+      if (++repeats >= 5) return clearInterval(timer);
+      speak(screen.elder_name, dose, lang);
+    }, 120_000);
+    return () => clearInterval(timer);
+  }, [due, dose?.dose_id, done, lang, screen?.elder_name]);
 
   async function act(action) {
     try {
