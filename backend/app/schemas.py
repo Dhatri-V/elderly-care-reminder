@@ -196,6 +196,21 @@ class PairCodeOut(BaseModel):
     expires_at: datetime
 
 
+class InviteOut(BaseModel):
+    code: str
+    expires_at: datetime
+
+
+class InviteAcceptIn(BaseModel):
+    code: str = Field(min_length=6, max_length=32)
+
+
+class CaregiverOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    email: str
+
+
 class PairIn(BaseModel):
     code: str = Field(pattern=r"^\d{6}$")
 

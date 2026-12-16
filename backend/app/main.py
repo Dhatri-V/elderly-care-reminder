@@ -21,6 +21,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Elderly Care & Medicine Reminder", lifespan=lifespan)
 app.include_router(auth.router)
 app.include_router(elders.router)
+app.include_router(elders.invites_router)
 app.include_router(medicines.router)
 app.include_router(doses.router)
 app.include_router(appointments.router)
