@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 from apscheduler.schedulers.background import BackgroundScheduler
 
 from app.db import SessionLocal
-from app.services import generate_today_for_all, mark_missed
+from app.services import generate_today_for_all, mark_missed, send_weekly_summaries
 
 
 def run(job) -> None:
@@ -21,5 +21,6 @@ def start_scheduler() -> BackgroundScheduler:
         run, "interval", minutes=30, args=[generate_today_for_all], next_run_time=datetime.now(UTC)
     )
     scheduler.add_job(run, "interval", minutes=1, args=[mark_missed])
+    scheduler.add_job(run, "interval", minutes=1, args=[send_weekly_summaries])
     scheduler.start()
     return scheduler

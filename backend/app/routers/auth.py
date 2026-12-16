@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.deps import current_user
 from app.models import User
-from app.schemas import Login, TelegramIn, Token, UserOut
+from app.schemas import Login, TelegramIn, Token, UserOut, WeeklySummarySettings
 from app.security import create_token, hash_password, verify_password
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -40,4 +40,12 @@ def set_telegram(
 ):
     """Save the caregiver's Telegram chat id for missed-dose, refill and SOS alerts."""
     user.telegram_chat_id = body.chat_id
+    db.commit()
+
+
+@router.put("/me/weekly-summary", status_code=204)
+def set_weekly_summary(
+    body: WeeklySummarySettings, user: User = Depends(current_user), db: Session = Depends(get_db)
+):
+    user.weekly_summary_enabled = body.enabled
     db.commit()
