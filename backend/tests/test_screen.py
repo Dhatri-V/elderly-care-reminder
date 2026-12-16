@@ -1,6 +1,10 @@
+from datetime import timedelta
+
 import pytest
 
 from app import notify
+from app.db import utcnow
+from app.models import DoseEvent
 from app.routers import screen as screen_router
 
 
@@ -31,6 +35,50 @@ def test_screen_take_and_snooze(client, screen):
     r = client.post(f"/screen/doses/{second}/snooze", headers=screen)
     assert r.json()["status"] == "snoozed"
     assert client.get("/screen", headers=screen).json()["next_dose"] is None
+
+
+def test_screen_take_accepts_an_offline_timestamp(client, db, screen):
+    dose_id = client.get("/screen", headers=screen).json()["next_dose"]["dose_id"]
+    dose = db.get(DoseEvent, dose_id)
+    taken_at = dose.scheduled_at - timedelta(hours=1)
+
+    response = client.post(
+        f"/screen/doses/{dose_id}/take",
+        params={"taken_at": taken_at.isoformat()},
+        headers=screen,
+    )
+
+    assert response.status_code == 200
+    assert response.json()["taken_at"] == taken_at.isoformat()
+
+
+def test_screen_take_rejects_an_invalid_offline_timestamp(client, db, screen):
+    dose_id = client.get("/screen", headers=screen).json()["next_dose"]["dose_id"]
+    dose = db.get(DoseEvent, dose_id)
+    invalid_times = [
+        utcnow() + timedelta(minutes=1),
+        dose.scheduled_at - timedelta(hours=2, seconds=1),
+    ]
+
+    for taken_at in invalid_times:
+        response = client.post(
+            f"/screen/doses/{dose_id}/take",
+            params={"taken_at": taken_at.isoformat()},
+            headers=screen,
+        )
+        assert response.status_code == 422
+
+
+def test_screen_records_a_previously_missed_dose_as_taken_late(client, db, screen):
+    dose_id = client.get("/screen", headers=screen).json()["next_dose"]["dose_id"]
+    dose = db.get(DoseEvent, dose_id)
+    dose.status = "missed"
+    db.commit()
+
+    response = client.post(f"/screen/doses/{dose_id}/take", headers=screen)
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "taken_late"
 
 
 def test_bad_or_old_token_rejected(client, auth, screen, elder_with_medicine):
