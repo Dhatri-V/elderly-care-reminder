@@ -123,6 +123,8 @@ class Appointment(Base):
     doctor: Mapped[str | None] = mapped_column(String(255))
     location: Mapped[str | None] = mapped_column(String(255))
     starts_at: Mapped[datetime] = mapped_column(DateTime)  # elder's local time
+    day_before_reminder_sent: Mapped[bool] = mapped_column(Boolean, default=False)
+    two_hour_reminder_sent: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
 class SosAlert(Base):

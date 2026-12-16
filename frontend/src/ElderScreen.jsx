@@ -81,6 +81,9 @@ export default function ElderScreen({ screenToken, onDisconnected }) {
   const lang = screen?.language ?? "en";
   const words = WORDS[lang];
   const dueAt = dose && fromUtc(dose.scheduled_at);
+  const appointment = screen?.next_appointment;
+  const appointmentAt = appointment && new Date(appointment.starts_at);
+  const appointmentToday = appointment && appointmentAt.toDateString() === new Date().toDateString();
   // Show the medicine from 30 minutes before it's due; until then, just "no medicine now".
   const showDose = dose && dueAt - 30 * 60_000 <= Date.now();
   const due = dose && dueAt <= new Date();
@@ -185,6 +188,12 @@ export default function ElderScreen({ screenToken, onDisconnected }) {
   return (
     <main className="elder">
       {offline && <p className="elder-offline">{words.offline}</p>}
+      {appointmentToday && (
+        <section className="elder-appointment" aria-live="polite">
+          <strong>{words.appointment}: {appointment.title}</strong>
+          <span>{timeText(appointmentAt, lang)}</span>
+        </section>
+      )}
       {card}
       <button className={`elder-sos ${sosSent ? "sent" : ""}`} onClick={sos}>
         {sosSent ? `✔ ${words.sosSent}` : words.sos}
