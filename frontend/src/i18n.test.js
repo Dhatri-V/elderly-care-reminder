@@ -17,7 +17,7 @@ test('every t("key") used in the app exists', () => {
   }
   // Keys built in code, like t(`status_${status}`).
   for (const status of ["pending", "taken", "missed", "snoozed"]) used.add(`status_${status}`);
-  for (const page of ["phone", "visits", "scan", "ask", "report", "people", "alerts"]) {
+  for (const page of ["phone", "visits", "scan", "ask", "report", "people", "alerts", "password"]) {
     used.add(`more_${page}`);
     used.add(`more_${page}_hint`);
   }

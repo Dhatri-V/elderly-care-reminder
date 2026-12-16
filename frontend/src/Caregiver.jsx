@@ -170,7 +170,7 @@ function PairPhone({ onBack, onConnected }) {
 function Login({ onBack, onLogin }) {
   const t = useT();
   const [mode, setMode] = useState("register");
-  const [values, setValues] = useState({ email: "", password: "" });
+  const [values, setValues] = useState({ email: "", password: "", resetToken: "", newPassword: "" });
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
   const set = (key) => (e) => setValues({ ...values, [key]: e.target.value });
@@ -178,14 +178,30 @@ function Login({ onBack, onLogin }) {
   async function submit(e) {
     e.preventDefault();
     const found = {};
-    if (!/^\S+@\S+\.\S+$/.test(values.email)) found.email = t("badEmail");
-    if (values.password.length < 8) found.password = t("shortPassword");
+    if (mode !== "reset" && !/^\S+@\S+\.\S+$/.test(values.email)) found.email = t("badEmail");
+    if (["register", "login"].includes(mode) && values.password.length < 8) found.password = t("shortPassword");
+    if (mode === "reset" && values.newPassword.length < 8) found.newPassword = t("shortPassword");
+    if (mode === "reset" && !values.resetToken) found.resetToken = t("resetCodeRequired");
     setErrors(found);
     if (Object.keys(found).length) return focusFirstError();
 
     setBusy(true);
-    const body = { email: values.email.trim(), password: values.password };
     try {
+      if (mode === "forgot") {
+        await api("/auth/forgot", { method: "POST", body: { email: values.email.trim() } });
+        setMode("reset");
+        setBusy(false);
+        return;
+      }
+      if (mode === "reset") {
+        await api("/auth/reset", { method: "POST", body: { token: values.resetToken, new_password: values.newPassword } });
+        setMode("login");
+        setValues({ ...values, password: "", resetToken: "", newPassword: "" });
+        setErrors({ form: t("passwordReset") });
+        setBusy(false);
+        return;
+      }
+      const body = { email: values.email.trim(), password: values.password };
       if (mode === "register") await api("/auth/register", { method: "POST", body });
       const { access_token } = await api("/auth/login", { method: "POST", body });
       onLogin(access_token);
@@ -201,29 +217,38 @@ function Login({ onBack, onLogin }) {
         <button className="btn ghost small back" onClick={onBack}>
           ← {t("back")}
         </button>
-        <h1>{mode === "register" ? t("createAccount") : t("welcomeBack")}</h1>
+        <h1>{mode === "register" ? t("createAccount") : mode === "login" ? t("welcomeBack") : mode === "forgot" ? t("forgotPassword") : t("resetPassword")}</h1>
         <form className="form" onSubmit={submit} noValidate>
-          <Field label={t("email")} error={errors.email}>
+          {mode !== "reset" && <Field label={t("email")} error={errors.email}>
             <input type="email" value={values.email} onChange={set("email")} autoComplete="email" autoFocus />
-          </Field>
-          <Field label={t("password")} hint={mode === "register" ? t("passwordHint") : null} error={errors.password}>
+          </Field>}
+          {["register", "login"].includes(mode) && <Field label={t("password")} hint={mode === "register" ? t("passwordHint") : null} error={errors.password}>
             <input
               type="password"
               value={values.password}
               onChange={set("password")}
               autoComplete={mode === "login" ? "current-password" : "new-password"}
             />
-          </Field>
+          </Field>}
+          {mode === "forgot" && <p className="muted">{t("forgotPasswordHint")}</p>}
+          {mode === "reset" && <>
+            <Field label={t("resetCode")} error={errors.resetToken}>
+              <input value={values.resetToken} onChange={set("resetToken")} autoComplete="one-time-code" autoFocus />
+            </Field>
+            <Field label={t("newPassword")} hint={t("passwordHint")} error={errors.newPassword}>
+              <input type="password" value={values.newPassword} onChange={set("newPassword")} autoComplete="new-password" />
+            </Field>
+          </>}
           {errors.form && (
             <p className="banner danger" role="alert">
               <Icon name="alert" /> {errors.form}
             </p>
           )}
           <button className="btn block big" disabled={busy}>
-            {busy ? t("pleaseWait") : mode === "register" ? t("createAccount") : t("signIn")}
+            {busy ? t("pleaseWait") : mode === "register" ? t("createAccount") : mode === "login" ? t("signIn") : mode === "forgot" ? t("sendResetCode") : t("resetPassword")}
           </button>
         </form>
-        <button
+        {["register", "login"].includes(mode) && <button
           className="btn ghost block"
           onClick={() => {
             setMode(mode === "register" ? "login" : "register");
@@ -231,7 +256,13 @@ function Login({ onBack, onLogin }) {
           }}
         >
           {mode === "register" ? t("haveAccount") : t("newHere")}
-        </button>
+        </button>}
+        {mode === "login" && <button className="btn ghost block" onClick={() => { setMode("forgot"); setErrors({}); }}>
+          {t("forgotPassword")}
+        </button>}
+        {["forgot", "reset"].includes(mode) && <button className="btn ghost block" onClick={() => { setMode("login"); setErrors({}); }}>
+          {t("backToSignIn")}
+        </button>}
       </div>
     </main>
   );

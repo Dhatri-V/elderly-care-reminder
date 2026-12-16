@@ -16,6 +16,7 @@ const PAGES = {
   report: { icon: "chart", page: Week },
   people: { icon: "users", page: People },
   alerts: { icon: "bell", page: Alerts },
+  password: { icon: "settings", page: ChangePassword },
 };
 
 export default function More({ sub }) {
@@ -63,6 +64,42 @@ export default function More({ sub }) {
       </button>
     </div>
   );
+}
+
+function ChangePassword() {
+  const { call } = useApp();
+  const t = useT();
+  const [values, setValues] = useState({ current_password: "", new_password: "" });
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState(false);
+
+  async function save(e) {
+    e.preventDefault();
+    if (values.new_password.length < 8) return setError(t("shortPassword"));
+    try {
+      await call("/auth/me/password", { method: "PUT", body: values });
+      setValues({ current_password: "", new_password: "" });
+      setSaved(true);
+      setError("");
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  return <>
+    <h1>{t("more_password")}</h1>
+    <p className="muted">{t("more_password_hint")}</p>
+    <form className="form" onSubmit={save} noValidate>
+      <Field label={t("currentPassword")} error={error}>
+        <input type="password" value={values.current_password} onChange={(e) => setValues({ ...values, current_password: e.target.value })} autoComplete="current-password" />
+      </Field>
+      <Field label={t("newPassword")} hint={t("passwordHint")}>
+        <input type="password" value={values.new_password} onChange={(e) => setValues({ ...values, new_password: e.target.value })} autoComplete="new-password" />
+      </Field>
+      {saved && <p className="banner ok"><Icon name="check" /> {t("passwordChanged")}</p>}
+      <button className="btn">{t("changePassword")}</button>
+    </form>
+  </>;
 }
 
 // Show a 6-digit code to type on the elder's phone.
