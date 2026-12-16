@@ -69,7 +69,22 @@ Set `GEMINI_API_KEY` (free at https://aistudio.google.com/apikey). Models are tr
 
 The first time documents are added, ChromaDB downloads its small local embedding model. Tests never call a real AI service.
 
-No database migrations yet: after pulling new model changes, delete `elderly_care.db` and `chroma_data/` so both are recreated together.
+### Database migrations
+
+The API applies database migrations automatically at startup. To migrate a database manually (for
+example, before deploying), run:
+
+```bash
+cd backend
+alembic upgrade head
+```
+
+When a model changes, create and review a new migration instead of deleting the database:
+
+```bash
+cd backend
+alembic revision --autogenerate -m "describe the change"
+```
 
 ### Adherence analytics
 
