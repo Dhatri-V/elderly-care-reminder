@@ -1,3 +1,6 @@
+from app import ai
+
+
 def test_caregiver_cannot_see_other_elders(client, auth, login, elder_with_medicine):
     elder_id, medicine_id = elder_with_medicine
     client.post(f"/elders/{elder_id}/doses/generate?day=2026-03-01", headers=auth)
@@ -24,3 +27,17 @@ def test_one_caregiver_many_elders(client, auth):
         client.post("/elders", json={"name": name}, headers=auth)
     names = [e["name"] for e in client.get("/elders", headers=auth).json()]
     assert names == ["Ajji", "Thatha"]
+
+
+def test_deleting_an_elder_succeeds_when_document_cleanup_is_unavailable(
+    client, auth, elder_with_medicine, monkeypatch
+):
+    elder_id, _ = elder_with_medicine
+
+    def unavailable(_elder_id):
+        raise ImportError("document store is unavailable")
+
+    monkeypatch.setattr(ai, "delete_all_documents", unavailable)
+
+    assert client.delete(f"/elders/{elder_id}", headers=auth).status_code == 204
+    assert client.get(f"/elders/{elder_id}", headers=auth).status_code == 404

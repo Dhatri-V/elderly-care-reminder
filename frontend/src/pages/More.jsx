@@ -4,7 +4,8 @@ import { useApp } from "../app-context.js";
 import { LANGUAGES, useLang, useT } from "../i18n.jsx";
 import { Field, Icon, Loaded, Modal, Segmented, useConfirm, useLoad, useSubmit, useToast } from "../ui.jsx";
 import Appointments from "./Appointments.jsx";
-import { Ask, Scan, Week } from "./Assistant.jsx";
+import History from "./History.jsx";
+import { Scan } from "./Assistant.jsx";
 
 const TIMEZONES = ["Asia/Kolkata", "Asia/Dubai", "Asia/Singapore", "Europe/London", "America/New_York", "America/Los_Angeles", "Australia/Sydney"];
 
@@ -12,10 +13,8 @@ const PAGES = {
   phone: { icon: "phone", page: ConnectPhone },
   visits: { icon: "calendar", page: Appointments },
   scan: { icon: "camera", page: Scan },
-  ask: { icon: "chat", page: Ask },
-  report: { icon: "chart", page: Week },
+  history: { icon: "chart", page: History },
   people: { icon: "users", page: People },
-  alerts: { icon: "bell", page: Alerts },
 };
 
 export default function More({ sub }) {
@@ -64,7 +63,6 @@ export default function More({ sub }) {
     </div>
   );
 }
-
 // Show a 6-digit code to type on the elder's phone.
 function ConnectPhone() {
   const { call, elder } = useApp();
@@ -269,53 +267,5 @@ export function ElderForm({ elder, onClose, onSaved }) {
     </Modal>
   ) : (
     form
-  );
-}
-
-function Alerts() {
-  const { call } = useApp();
-  const t = useT();
-  const toast = useToast();
-  const [submit, busy] = useSubmit();
-  const [chatId, setChatId] = useState("");
-  const me = useLoad(() => call("/auth/me"), []);
-
-  async function save(e) {
-    e.preventDefault();
-    if (!chatId.trim()) return;
-    if (await submit(() => call("/auth/me/telegram", { method: "PUT", body: { chat_id: chatId.trim() } }))) {
-      toast(t("alertsOn"));
-      setChatId("");
-      me.reload();
-    }
-  }
-
-  return (
-    <>
-      <h1>{t("more_alerts")}</h1>
-      <p className="muted">{t("alertsHint")}</p>
-      <Loaded result={me}>
-        {(user) =>
-          user.telegram_chat_id && (
-            <p className="banner ok">
-              <Icon name="check" /> {t("alertsConnected")}
-            </p>
-          )
-        }
-      </Loaded>
-      <ol className="steps-big">
-        <li>{t("tgStep1")}</li>
-        <li>{t("tgStep2")}</li>
-      </ol>
-      <form className="row" onSubmit={save}>
-        <label className="visually-hidden" htmlFor="chat-id">
-          {t("chatId")}
-        </label>
-        <input id="chat-id" className="grow" value={chatId} onChange={(e) => setChatId(e.target.value)} placeholder={t("chatId")} />
-        <button className="btn" disabled={busy || !chatId.trim()}>
-          {t("save")}
-        </button>
-      </form>
-    </>
   );
 }

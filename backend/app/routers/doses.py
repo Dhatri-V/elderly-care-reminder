@@ -1,6 +1,7 @@
-from datetime import date
+from datetime import date, datetime, time, timedelta
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.db import get_db
@@ -29,9 +30,26 @@ def generate(
 
 
 @router.get("/elders/{elder_id}/doses", response_model=list[DoseOut])
-def list_doses(elder_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def list_doses(
+    elder_id: int,
+    from_date: Annotated[date | None, Query(alias="from")] = None,
+    to_date: Annotated[date | None, Query(alias="to")] = None,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
     check_access(db, user, elder_id)
-    return db.query(DoseEvent).filter_by(elder_id=elder_id).order_by(DoseEvent.scheduled_at).all()
+    query = db.query(DoseEvent).filter_by(elder_id=elder_id)
+    if from_date is None and to_date is None:
+        return query.order_by(DoseEvent.scheduled_at).all()
+    if from_date is None or to_date is None:
+        raise HTTPException(422, "Both from and to dates are required")
+    if to_date < from_date or to_date - from_date > timedelta(days=92):
+        raise HTTPException(422, "Date range must be between 1 and 93 days")
+    start = datetime.combine(from_date, time.min)
+    end = datetime.combine(to_date + timedelta(days=1), time.min)
+    return query.filter(DoseEvent.scheduled_at >= start, DoseEvent.scheduled_at < end).order_by(
+        DoseEvent.scheduled_at
+    ).all()
 
 
 @router.get("/elders/{elder_id}/next-dose", response_model=NextDose | None)
