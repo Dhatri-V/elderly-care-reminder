@@ -91,3 +91,21 @@ def test_new_medicine_gets_todays_upcoming_reminders_only(client, auth, elder_wi
         if d["medicine_id"] == medicine.json()["id"]
     ]
     assert [d["quantity"] for d in doses] == [2]
+
+
+def test_dose_history_date_range_is_bounded(client, auth, elder_with_medicine):
+    elder_id, _ = elder_with_medicine
+    generate(client, auth, elder_id, "2026-03-01")
+    generate(client, auth, elder_id, "2026-03-02")
+
+    response = client.get(
+        f"/elders/{elder_id}/doses?from=2026-03-02&to=2026-03-02", headers=auth
+    )
+    assert len(response.json()) == 2
+    assert client.get(f"/elders/{elder_id}/doses?from=2026-03-01", headers=auth).status_code == 422
+    assert (
+        client.get(
+            f"/elders/{elder_id}/doses?from=2026-01-01&to=2026-04-04", headers=auth
+        ).status_code
+        == 422
+    )

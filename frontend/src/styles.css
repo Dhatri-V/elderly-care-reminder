@@ -374,6 +374,12 @@ input[type="checkbox"] { width: 22px; height: 22px; accent-color: var(--primary)
 .bar span { height: 100%; }
 .bar .taken { background: var(--primary); }
 .bar .missed { background: var(--danger); }
+.calendar { display: grid; grid-template-columns: repeat(7, 1fr); gap: var(--s2); }
+.calendar-day { min-height: 72px; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); color: var(--text); font: inherit; cursor: pointer; }
+.calendar-day strong, .calendar-day span { display: block; }.calendar-day span { font-size: 12px; }
+.calendar-day.taken { background: var(--primary-soft); color: var(--primary); }.calendar-day.mixed { background: var(--warn-soft); color: var(--warn); }.calendar-day.missed { background: var(--danger-soft); color: var(--danger); }
+.print-report { display: none; }.print-report table { width: 100%; border-collapse: collapse; }.print-report th, .print-report td { border: 1px solid #555; padding: 8px; text-align: left; }
+@media print { .no-print, .sidebar, .topbar, .tabbar { display: none !important; } body { background: #fff; color: #000; } .content main { padding: 0; max-width: none; } .print-report { display: block; } }
 
 /* ---------- elder screen: one huge, high-contrast card ---------- */
 .elder {

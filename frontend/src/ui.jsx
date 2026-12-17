@@ -27,6 +27,7 @@ const PATHS = {
   phone: "M7 2h10v20H7zM11 18h2",
   chat: "M4 5h16v11H9l-5 4z",
   chart: "M4 20V10M10 20V4M16 20v-7M22 20H2",
+  print: "M6 9V3h12v6M6 18H4V9h16v9h-2M7 14h10v7H7z",
   menu: "M4 7h16M4 12h16M4 17h16",
 };
 

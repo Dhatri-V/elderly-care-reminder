@@ -4,6 +4,7 @@ import { useApp } from "../app-context.js";
 import { LANGUAGES, useLang, useT } from "../i18n.jsx";
 import { Field, Icon, Loaded, Modal, Segmented, useConfirm, useLoad, useSubmit, useToast } from "../ui.jsx";
 import Appointments from "./Appointments.jsx";
+import History from "./History.jsx";
 import { Ask, Scan, Week } from "./Assistant.jsx";
 
 const TIMEZONES = ["Asia/Kolkata", "Asia/Dubai", "Asia/Singapore", "Europe/London", "America/New_York", "America/Los_Angeles", "Australia/Sydney"];
@@ -14,6 +15,7 @@ const PAGES = {
   scan: { icon: "camera", page: Scan },
   ask: { icon: "chat", page: Ask },
   report: { icon: "chart", page: Week },
+  history: { icon: "chart", page: History },
   people: { icon: "users", page: People },
   alerts: { icon: "bell", page: Alerts },
 };
