@@ -1,3 +1,4 @@
+import logging
 import secrets
 from datetime import timedelta
 
@@ -11,6 +12,7 @@ from app.models import CaregiverElder, Elder, PairCode, SosAlert, User
 from app.schemas import ElderIn, ElderOut, PairCodeOut, SosOut
 
 router = APIRouter(prefix="/elders", tags=["elders"])
+logger = logging.getLogger(__name__)
 
 
 @router.post("", response_model=ElderOut, status_code=201)
@@ -52,9 +54,16 @@ def update_elder(
 
 @router.delete("/{elder_id}", status_code=204)
 def delete_elder(elder_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    db.delete(check_access(db, user, elder_id))
+    elder = check_access(db, user, elder_id)
+    db.delete(elder)
     db.commit()
-    ai.delete_all_documents(elder_id)
+    # Document cleanup is optional.  The person has already been removed from
+    # the primary database, so a locally unavailable document store must not
+    # turn a successful delete into a client-side failure.
+    try:
+        ai.delete_all_documents(elder_id)
+    except (ImportError, OSError, PermissionError) as error:
+        logger.warning("Could not remove documents for deleted elder %s: %s", elder_id, error)
 
 
 @router.post("/{elder_id}/screen-token", response_model=ElderOut)

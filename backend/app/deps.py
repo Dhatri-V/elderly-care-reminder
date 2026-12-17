@@ -25,4 +25,7 @@ def check_access(db: Session, user: User, elder_id: int) -> Elder:
     link = db.query(CaregiverElder).filter_by(user_id=user.id, elder_id=elder_id).first()
     if link is None:
         raise HTTPException(404, "Elder not found")
-    return db.get(Elder, elder_id)
+    elder = db.get(Elder, elder_id)
+    if elder is None:
+        raise HTTPException(404, "Elder not found")
+    return elder
