@@ -8,32 +8,37 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as CallTimeout
 
-import chromadb
+import httpx
 
 # Use the price list bundled with LiteLLM instead of downloading it from GitHub on start.
 os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
 
-import litellm  # noqa: E402
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 from app.config import settings
 
 log = logging.getLogger(__name__)
 # Newer models reject some settings (like temperature); drop them instead of failing.
-litellm.drop_params = True
+litellm = None
 
 
 class AIError(Exception):
     pass
 
 
-KEY_NAMES = {"gemini/": "GEMINI_API_KEY", "openrouter/": "OPENROUTER_API_KEY"}
+KEY_NAMES = {
+    "gemini/": "GEMINI_API_KEY",
+    "groq/": "GROQ_API_KEY",
+    "openrouter/": "OPENROUTER_API_KEY",
+}
 
 
 def api_key_for(model: str) -> str | None:
     """Keys live in settings (.env); LiteLLM would otherwise only look in os.environ."""
     if model.startswith("gemini/"):
         return settings.gemini_api_key or None
+    if model.startswith("groq/"):
+        return settings.groq_api_key or None
     if model.startswith("openrouter/"):
         return settings.openrouter_api_key or None
     return None
@@ -54,6 +59,12 @@ def ask_model(model: str, messages: list[dict]) -> str:
     in a thread and we stop waiting for it after the limit.
     """
     limit = settings.ai_timeout_seconds
+    global litellm
+    if litellm is None:
+        import litellm as litellm_package
+
+        litellm_package.drop_params = True
+        litellm = litellm_package
     pool = ThreadPoolExecutor(max_workers=1)
     future = pool.submit(
         litellm.completion,
@@ -98,6 +109,8 @@ If you can't read something, use null. Do not guess."""
 
 
 def scan_prescription(image_data_url: str) -> list[dict]:
+    if settings.groq_api_key:
+        return groq_scan_prescription(image_data_url)
     reply = chat(
         [
             {
@@ -117,6 +130,51 @@ def scan_prescription(image_data_url: str) -> list[dict]:
     return [item for item in items if isinstance(item, dict)] if isinstance(items, list) else []
 
 
+def groq_scan_prescription(image_data_url: str) -> list[dict]:
+    """Read a prescription with Groq's fast vision API and return reviewable drafts."""
+    try:
+        header, data = image_data_url.split(",", 1)
+        mime_type = header.split(";", 1)[0].removeprefix("data:")
+        if not mime_type.startswith("image/") or not data:
+            raise ValueError
+    except ValueError:
+        raise AIError("Please choose a valid prescription image.") from None
+
+    prompt = (
+        f"{SCAN_PROMPT}\nReturn a JSON object with one key, medicines, whose value is the array. "
+        "Use null when a value is unclear; never guess."
+    )
+    payload = {
+        "model": "qwen/qwen3.8-27b",
+        "messages": [
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": prompt},
+                    {"type": "image_url", "image_url": {"url": image_data_url}},
+                ]
+            }
+        ],
+        "response_format": {"type": "json_object"},
+        "temperature": 0.2,
+    }
+    try:
+        response = httpx.post(
+            "https://api.groq.com/openai/v1/chat/completions",
+            headers={"Authorization": f"Bearer {settings.groq_api_key}"},
+            json=payload,
+            timeout=settings.ai_timeout_seconds,
+        )
+        response.raise_for_status()
+        text = response.json()["choices"][0]["message"]["content"]
+        parsed = json.loads(text)
+        items = parsed.get("medicines", []) if isinstance(parsed, dict) else parsed
+    except (httpx.HTTPError, KeyError, IndexError, json.JSONDecodeError) as e:
+        log.warning("Groq prescription scan failed: %s", e)
+        raise AIError("Could not read the prescription. Please try a clearer photo.") from None
+    return [item for item in items if isinstance(item, dict)] if isinstance(items, list) else []
+
+
 # ---------- per-elder documents and Q&A ----------
 
 splitter = RecursiveCharacterTextSplitter(chunk_size=800, chunk_overlap=100)
@@ -127,6 +185,8 @@ embedding_function = None  # None: Chroma's built-in local embedding model
 def collection(elder_id: int):
     global client
     if client is None:
+        import chromadb
+
         client = chromadb.PersistentClient(path=settings.chroma_dir)
     options = {"embedding_function": embedding_function} if embedding_function else {}
     return client.get_or_create_collection(f"elder_{elder_id}", **options)

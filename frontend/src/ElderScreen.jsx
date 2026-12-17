@@ -81,6 +81,8 @@ export default function ElderScreen({ screenToken, onDisconnected }) {
   const lang = screen?.language ?? "en";
   const words = WORDS[lang];
   const dueAt = dose && fromUtc(dose.scheduled_at);
+  const appointment = screen?.next_appointment;
+  const appointmentAt = appointment && new Date(appointment.starts_at);
   // Show the medicine from 30 minutes before it's due; until then, just "no medicine now".
   const showDose = dose && dueAt - 30 * 60_000 <= Date.now();
   const due = dose && dueAt <= new Date();
@@ -184,8 +186,44 @@ export default function ElderScreen({ screenToken, onDisconnected }) {
 
   return (
     <main className="elder">
+      <header className="elder-hero">
+        <span className="elder-avatar" aria-hidden="true">
+          {screen.elder_name.slice(0, 1)}
+        </span>
+        <div>
+          <p className="elder-name">{screen.elder_name}</p>
+          <p className="elder-date">{new Date().toLocaleDateString(VOICE_LANG[lang], { weekday: "long", day: "numeric", month: "long" })}</p>
+        </div>
+      </header>
       {offline && <p className="elder-offline">{words.offline}</p>}
+      {dose && (
+        <section className="elder-summary" aria-label={words.next}>
+          <div className="elder-summary-item">
+            <span aria-hidden="true">💊</span>
+            <p>{words.next}</p>
+            <strong>{dose.medicine_name}</strong>
+            {dose.strength && <small>{dose.strength}</small>}
+          </div>
+          <div className="elder-summary-item">
+            <span aria-hidden="true">🕒</span>
+            <p>{words.at}</p>
+            <strong>{timeText(dueAt, lang)}</strong>
+            {words.food[dose.food_timing] && <small>{words.food[dose.food_timing]}</small>}
+          </div>
+        </section>
+      )}
       {card}
+      {appointment && (
+        <section className="elder-appointment" aria-label={words.appointment}>
+          <span className="elder-appointment-icon" aria-hidden="true">📅</span>
+          <div>
+            <p className="elder-appointment-label">{words.appointment}</p>
+            <strong>{appointment.title}</strong>
+            <p>{appointmentAt.toLocaleDateString(VOICE_LANG[lang], { weekday: "short", day: "numeric", month: "short" })} · {timeText(appointmentAt, lang)}</p>
+            {(appointment.doctor || appointment.location) && <p className="elder-appointment-meta">{[appointment.doctor, appointment.location].filter(Boolean).join(" · ")}</p>}
+          </div>
+        </section>
+      )}
       <button className={`elder-sos ${sosSent ? "sent" : ""}`} onClick={sos}>
         {sosSent ? `✔ ${words.sosSent}` : words.sos}
       </button>

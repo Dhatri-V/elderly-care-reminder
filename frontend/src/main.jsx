@@ -28,7 +28,14 @@ const store = {
 // Anything else is the family app.
 function App() {
   const fromLink = location.hash.match(/^#\/screen\/(.+)$/)?.[1];
-  const [screenToken, setScreenToken] = useState(fromLink ?? store.get());
+  const startFresh = new URLSearchParams(location.search).has("start");
+  const [screenToken, setScreenToken] = useState(() => {
+    if (startFresh) {
+      store.set(null);
+      return null;
+    }
+    return fromLink ?? store.get();
+  });
 
   function connect(token) {
     store.set(token);
